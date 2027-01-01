@@ -684,7 +684,7 @@
 #if PHYSX_SUPPORT_IMMEDIATE_COOKING
 		inline_	const PxCookingParams&		GetCooking()		const	{ return mCookingParams;				}
 #else
-		inline_	PxCooking&					GetCooking()				{ ASSERT(mCooking)	return *mCooking;	}
+		inline_	PxCooking&					GetCooking()				{ ASSERT(mCooking);	return *mCooking;	}
 #endif
 		inline_	PxScene*					GetScene()					{ return mScene;			}
 		inline_	PxMaterial*					GetDefaultMaterial()		{ return mDefaultMaterial;	}
