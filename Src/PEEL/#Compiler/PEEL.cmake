@@ -22,14 +22,58 @@ macro(target_link_library_config library)
 			${library}${PEEL_SYSTEM_BIN_POSTFIX}$<$<CONFIG:Debug>:_D>)
 endmacro()
 
+# Rock compiles independently of the PEEL precompiled header.
+set(PEEL_ROCK_FILES
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockAllocator.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockArray.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockAssert.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockBitmap.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockFPU.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockFormat.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockHash.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockHashMap.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockLog.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockPlatform.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockQPC.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockSort.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockString.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockTimer.cpp
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockAllocator.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockArray.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockAssert.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockBitUtils.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockBitmap.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockCommon.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockCore.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockCoreTemplates.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockFPU.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockFormat.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockHash.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockHashMap.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockLog.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockMemory.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockPlatform.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockPreprocessor.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockQPC.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockSettings.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockSort.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockSpy.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockString.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockTimer.h
+		${PEEL_APPLICATION_ROOT}/Rock/Src/APIs/Core/RockTypes.h
+		)
+set_source_files_properties(${PEEL_ROCK_FILES} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
 # Source files
 set(PEEL_SRC_FILES
+		${PEEL_ROCK_FILES}
 		${PEEL_APPLICATION_ROOT}/LegoLib/LegoLib.cpp
 		${PEEL_APPLICATION_ROOT}/Loader_Bin.cpp
 		${PEEL_APPLICATION_ROOT}/Loader_Obj.cpp
 		${PEEL_APPLICATION_ROOT}/Loader_Rays.cpp
 		${PEEL_APPLICATION_ROOT}/Loader_RepX.cpp
 		${PEEL_APPLICATION_ROOT}/Loader_ShapeProfile.cpp
+		${PEEL_APPLICATION_ROOT}/MuJoCoConverter.cpp
 		${PEEL_APPLICATION_ROOT}/USDExport.cpp
 		${PEEL_APPLICATION_ROOT}/ZB2Export.cpp
 		${PEEL_APPLICATION_ROOT}/ZB2Import.cpp
@@ -56,8 +100,10 @@ set(PEEL_SRC_FILES
 		${PEEL_APPLICATION_ROOT}/ConvexHull2D.cpp
 		${PEEL_APPLICATION_ROOT}/CRC32.cpp
 		${PEEL_APPLICATION_ROOT}/Devil.cpp
+		${PEEL_APPLICATION_ROOT}/DisplayMessage.cpp
 		${PEEL_APPLICATION_ROOT}/Gamepad.cpp
 		${PEEL_APPLICATION_ROOT}/QPCTime.cpp
+		${PEEL_APPLICATION_ROOT}/RockInit.cpp
 		${PEEL_APPLICATION_ROOT}/Sound.cpp
 		${PEEL_APPLICATION_ROOT}/SupportFile.cpp
 		${PEEL_APPLICATION_ROOT}/Capsule.cpp
@@ -76,9 +122,11 @@ set(PEEL_SRC_FILES
 		${PEEL_APPLICATION_ROOT}/GLPointRenderer2.cpp
 		${PEEL_APPLICATION_ROOT}/GLRenderHelpers.cpp
 		${PEEL_APPLICATION_ROOT}/GLScaledCylinder.cpp
+		${PEEL_APPLICATION_ROOT}/GLScreenshot.cpp
 		${PEEL_APPLICATION_ROOT}/GLShader.cpp
 		${PEEL_APPLICATION_ROOT}/GLTexture.cpp
 		${PEEL_APPLICATION_ROOT}/GLVSync.cpp
+		${PEEL_APPLICATION_ROOT}/GL_MSAA.cpp
 		${PEEL_APPLICATION_ROOT}/HACD/hacdGraph.cpp
 		${PEEL_APPLICATION_ROOT}/HACD/hacdHACD.cpp
 		${PEEL_APPLICATION_ROOT}/HACD/hacdICHull.cpp
@@ -107,6 +155,7 @@ set(PEEL_SRC_FILES
 		${PEEL_APPLICATION_ROOT}/TestScenes_ContactGeneration.cpp
 		${PEEL_APPLICATION_ROOT}/TestScenes_Cooking.cpp
 		${PEEL_APPLICATION_ROOT}/TestScenes_Cylinders.cpp
+		${PEEL_APPLICATION_ROOT}/TestScenes_Determinism.cpp
 		${PEEL_APPLICATION_ROOT}/TestScenes_Fracture.cpp
 		${PEEL_APPLICATION_ROOT}/TestScenes_Heightfield.cpp
 		${PEEL_APPLICATION_ROOT}/TestScenes_Import.cpp
@@ -237,6 +286,7 @@ set(PEEL_SRC_FILES
 		${PEEL_APPLICATION_ROOT}/Loader_Rays.h
 		${PEEL_APPLICATION_ROOT}/Loader_RepX.h
 		${PEEL_APPLICATION_ROOT}/Loader_ShapeProfile.h
+		${PEEL_APPLICATION_ROOT}/MuJoCoConverter.h
 		${PEEL_APPLICATION_ROOT}/USDExport.h
 		${PEEL_APPLICATION_ROOT}/ZB2Export.h
 		${PEEL_APPLICATION_ROOT}/ZB2Import.h
@@ -262,8 +312,10 @@ set(PEEL_SRC_FILES
 		${PEEL_APPLICATION_ROOT}/Camera.h
 		${PEEL_APPLICATION_ROOT}/CRC32.h
 		${PEEL_APPLICATION_ROOT}/Devil.h
+		${PEEL_APPLICATION_ROOT}/DisplayMessage.h
 		${PEEL_APPLICATION_ROOT}/Gamepad.h
 		${PEEL_APPLICATION_ROOT}/QPCTime.h
+		${PEEL_APPLICATION_ROOT}/RockInit.h
 		${PEEL_APPLICATION_ROOT}/Sound.h
 		${PEEL_APPLICATION_ROOT}/SupportFile.h
 		${PEEL_APPLICATION_ROOT}/Capsule.h
@@ -283,9 +335,11 @@ set(PEEL_SRC_FILES
 		${PEEL_APPLICATION_ROOT}/GLPointRenderer2.h
 		${PEEL_APPLICATION_ROOT}/GLRenderHelpers.h
 		${PEEL_APPLICATION_ROOT}/GLScaledCylinder.h
+		${PEEL_APPLICATION_ROOT}/GLScreenshot.h
 		${PEEL_APPLICATION_ROOT}/GLShader.h
 		${PEEL_APPLICATION_ROOT}/GLTexture.h
 		${PEEL_APPLICATION_ROOT}/GLVSync.h
+		${PEEL_APPLICATION_ROOT}/GL_MSAA.h
 		${PEEL_APPLICATION_ROOT}/HACD/hacdCircularList.h
 		${PEEL_APPLICATION_ROOT}/HACD/hacdGraph.h
 		${PEEL_APPLICATION_ROOT}/HACD/hacdHACD.h
@@ -536,6 +590,7 @@ target_compile_options(PEEL PRIVATE
 target_compile_definitions(PEEL PRIVATE
 		_CONSOLE
 		GLUT_NO_LIB_PRAGMA
+		ROCK_NO_DLL
 		PX_PHYSX_STATIC_LIB)
 
 target_include_directories(PEEL SYSTEM BEFORE
@@ -548,6 +603,7 @@ target_include_directories(PEEL SYSTEM BEFORE
 		PUBLIC ${PEEL_APPLICATION_ROOT}/DevIL/include
 		PUBLIC ${PEEL_APPLICATION_ROOT}/PxFoundation
 		PUBLIC ${PEEL_APPLICATION_ROOT}/PxFoundation/include
+		PUBLIC ${PEEL_APPLICATION_ROOT}/Rock/Src/APIs
 		PUBLIC ${PEEL_REPO_ROOT}/Externals
 		PUBLIC ${PEEL_REPO_ROOT}/Externals/DevIL/include
 		PUBLIC ${PEEL_REPO_ROOT}/Externals/fmod/3.75/inc

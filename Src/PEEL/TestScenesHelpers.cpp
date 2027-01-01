@@ -8,7 +8,6 @@
 
 #include "stdafx.h"
 #include "TestScenesHelpers.h"
-#include "PintShapeRenderer.h"
 #include "MyConvex.h"
 #include "PintObjectsManager.h"
 #include "TestScenes.h"
@@ -42,6 +41,17 @@ const char* GetFile(const char* filename, udword& size)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+
+void CreateSingleTriangleMesh(SurfaceManager& test, const Triangle& tri, const PR* pose)
+{
+	const IndexedTriangle Indices(0, 1, 2);
+
+	IndexedSurface* IS = ICE_NEW(TrackedIndexedSurface);
+	bool Status = IS->Init(1, 3, tri.mVerts, &Indices);
+	ASSERT(Status);
+
+	test.RegisterSurface(IS, null, pose, null);
+}
 
 void CreateSingleTriangleMesh(SurfaceManager& test, float scale, Triangle* tri, bool reverse_winding)
 {
@@ -77,7 +87,31 @@ void CreateSingleTriangleMesh(SurfaceManager& test, float scale, Triangle* tri, 
 
 ///////////////////////////////////////////////////////////////////////////////
 
-bool CreateBoxStack(Pint& pint, const PintCaps& caps, const udword nb_stacks, udword nb_base_boxes, bool use_convexes)
+// ### we could share the renderer between plugins
+static void CreateMeshBox(Pint& pint, PINT_MESH_CREATE2& mesh_create, const Point& box_min, const Point& box_max)
+{
+	AABB Box;
+	Box.SetMinMax(box_min, box_max);
+
+	Point Pts[8];
+	Box.ComputePoints(Pts);
+
+	const udword* Indices = Box.GetTriangles();
+
+	IndexedSurface IS;
+	IS.Init(12, 8, Pts, reinterpret_cast<const IndexedTriangle*>(Indices));
+
+	PINT_MESH_DATA_CREATE MeshDataDesc;
+	MeshDataDesc.SetSurfaceData(IS.GetSurfaceInterface());
+	MeshDataDesc.mDynamic = true;
+
+	mesh_create.mTriangleMesh	= pint.CreateMeshObject(MeshDataDesc);
+	mesh_create.mRenderer		= CreateMeshRenderer(MeshDataDesc.GetSurface());
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
+bool CreateBoxStack(Pint& pint, const PintCaps& caps, const udword nb_stacks, udword nb_base_boxes, const Point* offset, bool use_convexes, bool use_meshes)
 {
 	if(!caps.mSupportRigidBodySimulation)
 		return false;
@@ -86,26 +120,39 @@ bool CreateBoxStack(Pint& pint, const PintCaps& caps, const udword nb_stacks, ud
 
 	PINT_BOX_CREATE BoxDesc;
 	PINT_CONVEX_CREATE ConvexDesc;
+	PINT_MESH_CREATE2 MeshDesc;
 
-	if(use_convexes)
+	if(use_meshes)
 	{
+		if(!caps.mSupportDynamicMeshes)
+			return false;
+
+		CreateMeshBox(pint, MeshDesc, Point(-BoxExtent, -BoxExtent, -BoxExtent), Point(BoxExtent, BoxExtent, BoxExtent));
+	}
+	else if(use_convexes)
+	{
+		if(!caps.mSupportConvexes)
+			return false;
+
 		AABB Bounds;
 		Bounds.SetCenterExtents(Point(0.0f, 0.0f, 0.0f), Point(BoxExtent, BoxExtent, BoxExtent));
 		Point Pts[8];
 		Bounds.ComputePoints(Pts);
 
-		ConvexDesc.mNbVerts	= 8;
-		ConvexDesc.mVerts	= Pts;
-		ConvexDesc.mRenderer = CreateConvexRenderer(8, Pts);
+		ConvexDesc.mNbVerts		= 8;
+		ConvexDesc.mVerts		= Pts;
+		ConvexDesc.mRenderer	= CreateRenderer(ConvexDesc);
 	}
 	else
 	{
 		BoxDesc.mExtents	= Point(BoxExtent, BoxExtent, BoxExtent);
-		BoxDesc.mRenderer = CreateBoxRenderer(BoxDesc.mExtents);
+		BoxDesc.mRenderer	= CreateRenderer(BoxDesc);
 	}
 
 	PINT_OBJECT_CREATE ObjectDesc;
-	if(use_convexes)
+	if(use_meshes)
+		ObjectDesc.SetShape(&MeshDesc);
+	else if(use_convexes)
 		ObjectDesc.SetShape(&ConvexDesc);
 	else
 		ObjectDesc.SetShape(&BoxDesc);
@@ -129,6 +176,8 @@ bool CreateBoxStack(Pint& pint, const PintCaps& caps, const udword nb_stacks, ud
 				ObjectDesc.mPosition.x	= CoeffX * BoxExtent * 2.0f;
 				ObjectDesc.mPosition.y	= BoxPosY;
 				ObjectDesc.mPosition.z	= CoeffZ * BoxExtent * 4.0f;
+				if(offset)
+					ObjectDesc.mPosition += *offset;
 
 				//ObjectDesc.mPosition.z += (UnitRandomFloat()-0.5f)*0.01f;
 
@@ -288,7 +337,7 @@ bool CreateSeaOfStaticConvexes(Pint& pint, const PintCaps& caps, udword nb_x, ud
 	C.LoadFile(i);
 
 	PINT_CONVEX_CREATE ConvexCreate(C.mNbVerts, C.mVerts);
-	ConvexCreate.mRenderer	= CreateConvexRenderer(ConvexCreate.mNbVerts, ConvexCreate.mVerts);
+	ConvexCreate.mRenderer	= CreateRenderer(ConvexCreate);
 
 	const float Scale = 3.0f;
 	for(udword y=0;y<nb_y;y++)
@@ -371,6 +420,15 @@ PintActorHandle CreateDynamicBox(Pint& pint, float size_x, float size_y, float s
 	BoxDesc.mRenderer	= CreateBoxRenderer(BoxDesc.mExtents);
 
 	return CreateDynamicObject(pint, &BoxDesc, pos, rot);
+}
+
+PintActorHandle CreateDynamicMeshBox(Pint& pint, float size_x, float size_y, float size_z, const Point& pos, const Quat* rot, const PINT_MATERIAL_CREATE* material)
+{
+	PINT_MESH_CREATE2 MeshDesc;
+	MeshDesc.mMaterial	= material;
+	CreateMeshBox(pint, MeshDesc, Point(-size_x, -size_y, -size_z), Point(size_x, size_y, size_z));
+
+	return CreateDynamicObject(pint, &MeshDesc, pos, rot);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -540,7 +598,7 @@ bool GenerateArrayOfConvexes(Pint& pint, const PintCaps& caps, bool is_static, f
 	C.LoadFile(i);
 
 	PINT_CONVEX_CREATE ConvexCreate(C.mNbVerts, C.mVerts);
-	ConvexCreate.mRenderer	= CreateConvexRenderer(ConvexCreate.mNbVerts, ConvexCreate.mVerts);
+	ConvexCreate.mRenderer	= CreateRenderer(ConvexCreate);
 
 	const float AltitudeC = 10.0f;
 	const float OneOverNbX = OneOverNb(nb_x);

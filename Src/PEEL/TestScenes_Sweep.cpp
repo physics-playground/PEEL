@@ -7,7 +7,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
-#include "PintShapeRenderer.h"
 #include "TestScenes.h"
 #include "TestScenesHelpers.h"
 #include "PintObjectsManager.h"
@@ -16,6 +15,154 @@
 #include "Loader_Bin.h"
 #include "GUI_Helpers.h"
 #include "GLRenderStates.h"
+#include "Loader_Rays.h"
+
+///////////////////////////////////////////////////////////////////////////////
+
+static const char* gDesc_ZigZagBug = "Zig-zag bug repro.";
+
+START_SQ_TEST(ZigZagBug, CATEGORY_SWEEP, gDesc_ZigZagBug)
+
+	virtual void	GetSceneParams(PINT_WORLD_CREATE& desc)
+	{
+		TestBase::GetSceneParams(desc);
+		SetDefEnv(desc, false);
+
+		//const char* Filename = FindPEELFile("ZigZagyThing_triangulated.zb2");
+		const char* Filename = FindPEELFile("ZigZagBug.zb2");
+		if(Filename)
+		{
+			bool status = ImportZB2File(desc, Filename);
+		}
+		desc.mCamera[0] = PintCameraPose(Point(-0.24f, 4.00f, 2.79f), Point(0.05f, -0.77f, -0.64f));
+	}
+
+	virtual bool	CommonSetup()
+	{
+		const Point Dir(0.0f, -1.0f, 0.0f);
+		const float CapsuleRadius = 0.5f;
+		//const float HalfHeight = 0.5f;
+		const float HalfHeight = 0.0f;
+
+		//const Point Pos(22.76f, 4.433f, -21.43f);
+		//const Point Pos(22.7555f, 4.433f, -21.43088f);
+
+		const Point Pos(0.0f, 4.433f, 0.0f);
+		const Point P0 = Pos + Point(0.0f, -HalfHeight, 0.0f);
+		const Point P1 = Pos + Point(0.0f, HalfHeight, 0.0f);
+		RegisterCapsuleSweep(LSS(Segment(P0, P1), CapsuleRadius), Dir, gSQMaxDist);
+
+		return TestBase::CommonSetup();
+	}
+
+	virtual bool	Setup(Pint& pint, const PintCaps& caps)
+	{
+		if(!caps.mSupportCapsuleSweeps || !mZB2Factory)
+			return false;
+
+		return CreateZB2Scene(pint, caps);
+	}
+
+	virtual udword	Update(Pint& pint, float dt)
+	{
+		return DoBatchCapsuleSweeps(*this, pint);
+	}
+
+END_TEST(ZigZagBug)
+
+START_SQ_TEST(ZigZagBug2, CATEGORY_SWEEP, gDesc_ZigZagBug)
+
+	virtual void	GetSceneParams(PINT_WORLD_CREATE& desc)
+	{
+		TestBase::GetSceneParams(desc);
+		SetDefEnv(desc, false);
+
+		desc.mCamera[0] = PintCameraPose(Point(-0.24f, 4.00f, 2.79f), Point(0.05f, -0.77f, -0.64f));
+	}
+
+	virtual bool	CommonSetup()
+	{
+		const Point Dir(0.0f, -1.0f, 0.0f);
+		const float CapsuleRadius = 0.5f;
+		//const float HalfHeight = 0.5f;
+		const float HalfHeight = 0.0f;
+
+		//const Point Pos(22.76f, 4.433f, -21.43f);
+		//const Point Pos(22.7555f, 4.433f, -21.43088f);
+
+		const Point Pos(0.0f, 4.433f, 0.0f);
+		const Point P0 = Pos + Point(0.0f, -HalfHeight, 0.0f);
+		const Point P1 = Pos + Point(0.0f, HalfHeight, 0.0f);
+		RegisterCapsuleSweep(LSS(Segment(P0, P1), CapsuleRadius), Dir, gSQMaxDist);
+
+		return TestBase::CommonSetup();
+	}
+
+	virtual bool	Setup(Pint& pint, const PintCaps& caps)
+	{
+		if(!caps.mSupportCapsuleSweeps)
+			return false;
+
+		const float Verts[] =
+		{
+			8, 0, 0, 8, 0, -4,
+			8, 0.25, 0, 8, 0.25, -4,
+			0, 0, -4, 0, 0, 0,
+			0, 0.25, -4, 0, 0.25, 0,
+			0.5, 0, 0, 0.5, 0.75, 0,
+			1, 0, 0, 1, 0.25, 0,
+			0.5, 0.75, -4, 0.5, 0, -4,
+			1, 0.25, -4, 1, 0, -4,
+			7, 0, 0, 7.5, 0, 0,
+			7.5, 0.75, 0, 7, 0.25, 0,
+			7.5, 0.75, -4, 7, 0, -4,
+			7, 0.25, -4, 7.5, 0, -4,
+			1.5, 0, 0, 1.5, 0.75, 0,
+			2, 0, 0, 2, 0.25, 0,
+			1.5, 0.75, -4, 1.5, 0, -4,
+			2, 0.25, -4, 2, 0, -4,
+			3, 0, 0, 3.5, 0, 0,
+			3.5, 0.75, 0, 3, 0.25, 0,
+			4, 0, 0, 4, 0.25, 0,
+			3.5, 0.75, -4, 3, 0, -4,
+			3, 0.25, -4, 3.5, 0, -4,
+			4, 0.25, -4, 4, 0, -4,
+			5, 0, 0, 5.5, 0, 0,
+			5.5, 0.75, 0, 5, 0.25, 0,
+			6, 0, 0, 6, 0.25, 0,
+			5.5, 0.75, -4, 5, 0, -4,
+			5, 0.25, -4, 5.5, 0, -4,
+			6, 0.25, -4, 6, 0, -4,
+			6.5, 0, 0, 6.5, 0.75, 0,
+			6.5, 0.75, -4, 6.5, 0, -4,
+			4.5, 0, 0, 4.5, 0.75, 0,
+			4.5, 0.75, -4, 4.5, 0, -4,
+			2.5, 0, 0, 2.5, 0.75, 0,
+			2.5, 0.75, -4, 2.5, 0, -4
+		};
+		const udword Indices[] = { 22, 58, 57 };
+
+		const udword NbVerts = sizeof(Verts)/(sizeof(Verts[0])*3);
+
+		const SurfaceInterface SI(NbVerts, (const Point*)Verts, 1, Indices, null);
+
+		PINT_MESH_CREATE MeshDesc;
+		MeshDesc.SetSurfaceData(SI);
+		MeshDesc.mRenderer	= CreateMeshRenderer(MeshDesc.GetSurface());
+
+		PINT_OBJECT_CREATE ObjectDesc(&MeshDesc);
+		ObjectDesc.mPosition	= Point(-6.827755f, 0.0f, 4.382126f);
+		ObjectDesc.mMass		= 0.0f;
+		CreatePintObject(pint, ObjectDesc);
+		return true;
+	}
+
+	virtual udword	Update(Pint& pint, float dt)
+	{
+		return DoBatchCapsuleSweeps(*this, pint);
+	}
+
+END_TEST(ZigZagBug2)
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -111,19 +258,10 @@ class ConfigurableSceneSweepVsShapes : public SceneSweepVsShapes
 	virtual	const char*		GetName()			const	{ return "SceneSweepVsShapes";		}
 	virtual	const char*		GetDescription()	const	{ return gDesc_SceneSweepsVsShapes;	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 300;
-		WD.mHeight	= 200;
-		WD.mLabel	= "SceneSweepVsShapes";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 300;
+		IceWindow* UI = CreateTestWindow(Width, 200);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -161,7 +299,7 @@ class ConfigurableSceneSweepVsShapes : public SceneSweepVsShapes
 		}
 
 		y += YStep;
-		AddResetButton(UI, 4, y, 300-16);
+		AddResetButton(UI, 4, y, Width);
 
 		return null;
 	}
@@ -237,19 +375,10 @@ class SceneConvexSweepVsStaticConvexes : public SceneSweepVsShapes
 	virtual	const char*		GetName()			const	{ return "SceneConvexSweepVsStaticConvexes";		}
 	virtual	const char*		GetDescription()	const	{ return gDesc_SceneConvexSweepVsStaticConvexes;	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 256;
-		WD.mHeight	= 160;
-		WD.mLabel	= "SceneConvexSweepVsStaticConvexes";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 256;
+		IceWindow* UI = CreateTestWindow(Width, 160);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -277,7 +406,7 @@ class SceneConvexSweepVsStaticConvexes : public SceneSweepVsShapes
 		}
 
 		y += YStep;
-		AddResetButton(UI, 4, y, 256-16);
+		AddResetButton(UI, 4, y, Width);
 
 		return null;
 	}
@@ -530,19 +659,10 @@ class SceneLongSweepVsSeaOfStatics : public TestBase
 		SetDefEnv(desc, false);
 	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 300;
-		WD.mHeight	= 100;
-		WD.mLabel	= "SceneLongSweepVsSeaOfStatics";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 300;
+		IceWindow* UI = CreateTestWindow(Width, 100);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -561,7 +681,7 @@ class SceneLongSweepVsSeaOfStatics : public TestBase
 		}
 
 		y += YStep;
-		AddResetButton(UI, 4, y, 300-16);
+		AddResetButton(UI, 4, y, Width);
 
 		return null;
 	}
@@ -689,19 +809,10 @@ class ConfigurableSceneSweepVsSingleTriangle : public TestBase
 		SetDefEnv(desc, false);
 	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 300;
-		WD.mHeight	= 160;
-		WD.mLabel	= "SceneSweepVsSingleTriangle";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 300;
+		IceWindow* UI = CreateTestWindow(Width, 160);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -734,7 +845,7 @@ class ConfigurableSceneSweepVsSingleTriangle : public TestBase
 		}
 
 		y += YStep;
-		AddResetButton(UI, 4, y, 300-16);
+		AddResetButton(UI, 4, y, Width);
 
 		return null;
 	}
@@ -1298,6 +1409,7 @@ START_SQ_TEST(SceneBoxSweepVsStaticMeshes_TessBunny_Test3, CATEGORY_SWEEP, gDesc
 	{
 		TestBase::GetSceneParams(desc);
 		//desc.mCamera[0] = PintCameraPose(Point(50.00f, 50.00f, 50.00f), Point(-0.43f, -0.58f, -0.69f));
+		desc.mCamera[0] = PintCameraPose(Point(-10.28f, 14.26f, -11.40f), Point(0.24f, -0.52f, 0.82f));
 		SetDefEnv(desc, false);
 	}
 
@@ -1471,17 +1583,8 @@ class SceneSphereSweepVsStaticMeshes_TessBunny_Base : public TestBase
 
 	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 350;
-		WD.mHeight	= 150;
-		WD.mLabel	= "SceneSphereSweepVsStaticMeshes_TessBunny";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 350;
+		IceWindow* UI = CreateTestWindow(Width, 150);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -1504,7 +1607,7 @@ class SceneSphereSweepVsStaticMeshes_TessBunny_Base : public TestBase
 
 		{
 			y += YStep;
-			AddResetButton(UI, 4, y, WD.mWidth-4*2*2);
+			AddResetButton(UI, 4, y, Width);
 		}
 		return null;
 	}

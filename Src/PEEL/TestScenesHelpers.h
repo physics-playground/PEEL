@@ -10,6 +10,7 @@
 #define TEST_SCENES_HELPERS_H
 
 #include "Pint.h"
+#include "PintShapeRenderer.h"
 
 //	static const float gValveScale = 0.01f;
 	static const float gValveScale = 1.0f;
@@ -31,9 +32,11 @@
 	PintActorHandle		CreateDynamicObject					(Pint& pint, const PINT_SHAPE_CREATE* shape, const Point& pos, const Quat* rot=null, const Point* linVel=null, const Point* angVel=null, const char* name=null);
 	PintActorHandle		CreateStaticObject					(Pint& pint, const PINT_SHAPE_CREATE* shape, const Point& pos, const Quat* rot=null, const char* name=null);
 	PintActorHandle		CreateDynamicBox					(Pint& pint, float size_x, float size_y, float size_z, const Point& pos, const Quat* rot=null, const PINT_MATERIAL_CREATE* material=null);
+	PintActorHandle		CreateDynamicMeshBox				(Pint& pint, float size_x, float size_y, float size_z, const Point& pos, const Quat* rot=null, const PINT_MATERIAL_CREATE* material=null);
 
+	void				CreateSingleTriangleMesh			(SurfaceManager& test, const Triangle& tri, const PR* pose=null);
 	void				CreateSingleTriangleMesh			(SurfaceManager& test, float scale, Triangle* tri=null, bool reverse_winding=false);
-	bool				CreateBoxStack						(Pint& pint, const PintCaps& caps, const udword nb_stacks, udword nb_base_boxes, bool use_convexes=false);
+	bool				CreateBoxStack						(Pint& pint, const PintCaps& caps, const udword nb_stacks, udword nb_base_boxes, const Point* offset=null, bool use_convexes=false, bool use_meshes=false);
 	void				CreateBoxContainer					(Pint& pint, float box_height, float box_side, float box_depth);
 
 	// TODO: refactor CreateSeaOfStaticXXX functions
@@ -168,5 +171,12 @@
 	float PrintAngularVelocity(Pint& pint, GLFontRenderer& renderer, PintActorHandle handle, float y, float text_scale);
 
 	bool GetHingeTwistAngle(Pint& pint, PintJointHandle handle, float& angle);
+
+	// Convenience wrappers
+	inline_ PintShapeRenderer* CreateRenderer(const PINT_SPHERE_CREATE& sphere)		{ return CreateSphereRenderer(sphere.mRadius);									}
+	inline_ PintShapeRenderer* CreateRenderer(const PINT_BOX_CREATE& box)			{ return CreateBoxRenderer(box.mExtents);										}
+	inline_ PintShapeRenderer* CreateRenderer(const PINT_CAPSULE_CREATE& capsule)	{ return CreateCapsuleRenderer(capsule.mRadius, capsule.mHalfHeight*2.0f);		}
+	inline_ PintShapeRenderer* CreateRenderer(const PINT_CYLINDER_CREATE& cylinder)	{ return CreateCylinderRenderer(cylinder.mRadius, cylinder.mHalfHeight * 2.0f);	}
+	inline_ PintShapeRenderer* CreateRenderer(const PINT_CONVEX_CREATE& convex)		{ return CreateConvexRenderer(convex.mNbVerts, convex.mVerts);					}
 
 #endif

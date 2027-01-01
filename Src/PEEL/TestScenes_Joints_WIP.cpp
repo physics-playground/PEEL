@@ -8,7 +8,6 @@
 
 #include "stdafx.h"
 #include "Cylinder.h"
-#include "PintShapeRenderer.h"
 #include "TestScenes_VehiclesBase.h"
 #include "TestScenesHelpers.h"
 #include "PintObjectsManager.h"
@@ -218,7 +217,7 @@ START_VEHICLE_TEST(VehicleTest, CATEGORY_WIP, gDesc_VehicleTest)
 		return 1000.0f;
 	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
 		return CreateOverrideTabControl("VehicleTest settings", 20);
 	}
@@ -2243,6 +2242,7 @@ class MultiBodyVehicle : public VehicleInput
 			EditBoxPtr		mEditBox_WheelMass;
 			EditBoxPtr		mEditBox_WheelFrontFriction;
 //			EditBoxPtr		mEditBox_WheelRearFriction;
+			EditBoxPtr		mEditBox_WheelContactStiffness;
 			EditBoxPtr		mEditBox_WheelRadius;
 			EditBoxPtr		mEditBox_WheelWidth;
 			EditBoxPtr		mEditBox_WheelTessR;
@@ -2294,19 +2294,10 @@ class MultiBodyVehicle : public VehicleInput
 	virtual	const char*		GetDescription()	const	{ return gDesc_MultiBodyVehicle;	}
 	virtual	TestCategory	GetCategory()		const	{ return CATEGORY_RCARTICULATIONS;	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 400;
-		WD.mHeight	= 600;
-		WD.mLabel	= "Multibody vehicle settings";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 400;
+		IceWindow* UI = CreateTestWindow(Width, 600);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -2317,7 +2308,7 @@ class MultiBodyVehicle : public VehicleInput
 		const sdword YStep = 20;
 		sdword y = 0;
 		y += YStep;
-		AddResetButton(UI, 4, y, WD.mWidth - 16);
+		AddResetButton(UI, 4, y, Width);
 
 		// Tab control
 		IceTabControl* TabControl;
@@ -2339,7 +2330,7 @@ class MultiBodyVehicle : public VehicleInput
 			TCD.mX		= 4;
 			TCD.mY		= 0;
 			TCD.mY		= y + 50;
-			TCD.mWidth	= WD.mWidth - 16;
+			TCD.mWidth	= Width - 16;
 			TCD.mHeight	= 450;
 			TabControl = ICE_NEW(IceTabControl)(TCD);
 			RegisterUIElement(TabControl);
@@ -2524,6 +2515,10 @@ class MultiBodyVehicle : public VehicleInput
 //			helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "Rear friction:", &UIElems);
 //			mEditBox_WheelRearFriction = helper.CreateEditBox(TabWindow, 1, 4+OffsetX, y, EditBoxWidth, 20, "1.0", &UIElems, EDITBOX_FLOAT_POSITIVE, null, null);
 //			y += YStep;
+
+			helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "Contact stiffness:", &UIElems);
+			mEditBox_WheelContactStiffness = helper.CreateEditBox(TabWindow, 1, 4+OffsetX, y, EditBoxWidth, 20, "0.0", &UIElems, EDITBOX_FLOAT_POSITIVE, null, null);
+			y += YStep;
 
 			mCheckBox_TweakWheelsInertia = helper.CreateCheckBox(TabWindow, 0, 4, y, 100, 20, "Tweak inertia", &UIElems, false, null);
 			y += YStep;
@@ -2823,7 +2818,7 @@ class MultiBodyVehicle : public VehicleInput
 			SD.mParent		= TabWindow;
 			SD.mX			= 4;
 			SD.mY			= y;
-			SD.mWidth		= WD.mWidth - SD.mX*2 - 32;
+			SD.mWidth		= Width - SD.mX*2 - 32;
 			SD.mHeight		= 20;
 			SD.mLabel		= "test";
 			mSteerSlider	= ICE_NEW(IceSlider)(SD);
@@ -3059,6 +3054,7 @@ class MultiBodyVehicle : public VehicleInput
 		const float WheelMass = GetFloat(40.0f, mEditBox_WheelMass);
 		const float WheelFrontFriction = GetFloat(1.0f, mEditBox_WheelFrontFriction);
 //		const float WheelRearFriction = GetFloat(1.0f, mEditBox_WheelRearFriction);
+		const float WheelContactStiffness = GetFloat(0.0f, mEditBox_WheelContactStiffness);
 
 		const float SuspStiffness = GetFloat(40000.0f, mEditBox_SuspStiffness);
 		const float SuspDamping = GetFloat(1000.0f, mEditBox_SuspDamping);
@@ -3075,11 +3071,21 @@ class MultiBodyVehicle : public VehicleInput
 		const float RCAFriction = GetFloat(0.0f, mEditBox_RCAFriction);	// TODO: tune per joint
 		const float ChassisFriction = GetFloat(1.0f, mEditBox_ChassisFriction);
 
-		const PINT_MATERIAL_CREATE ChassisMaterial(ChassisFriction, ChassisFriction, 0.0f);
-		const PINT_MATERIAL_CREATE UserMaterial(Friction, Friction, 0.0f);
-//		const PINT_MATERIAL_CREATE LowFrictionMaterial(0.2f, 0.2f, 0.0f);
-		const PINT_MATERIAL_CREATE WheelFrontMaterial(WheelFrontFriction, WheelFrontFriction, 0.0f);
-//		const PINT_MATERIAL_CREATE WheelRearMaterial(WheelRearFriction, WheelRearFriction, 0.0f);
+		const float Restitution = 0.0f;
+		const PINT_MATERIAL_CREATE ChassisMaterial(ChassisFriction, ChassisFriction, Restitution);
+		const PINT_MATERIAL_CREATE UserMaterial(Friction, Friction, Restitution);
+//		const PINT_MATERIAL_CREATE LowFrictionMaterial(0.2f, 0.2f, Restitution);
+
+		const float RestitutionWheels = 0.0f;
+		PINT_MATERIAL_CREATE WheelFrontMaterial(WheelFrontFriction, WheelFrontFriction, RestitutionWheels);
+//		PINT_MATERIAL_CREATE WheelRearMaterial(WheelRearFriction, WheelRearFriction, RestitutionWheels);
+
+		// For soft contacts
+		if(WheelContactStiffness!=0.0f)	// 0 for regular rigid contacts
+		{
+			WheelFrontMaterial.mStiffness = WheelContactStiffness;
+			//WheelRearMaterial.mStiffness = WheelContactStiffness;
+		}
 
 		const float AutoSpeed = GetFloat(0.0f, mEditBox_Speed);
 		const float MassInertiaCoeff = GetFloat(-1.0f, mEditBox_InertiaCoeff);
@@ -3656,7 +3662,7 @@ class MultiBodyVehicle : public VehicleInput
 						{
 							if(DT == DRIVE_TYPE_4WD || (DT == DRIVE_TYPE_RWD && !IsFront) || (DT == DRIVE_TYPE_FWD && IsFront))
 							{
-								ArticulatedDesc.mUseMotor			= true;
+								ArticulatedDesc.mMotorFlags			= PINT_MOTOR_VELOCITY;
 								//TODO: revisit these
 								ArticulatedDesc.mMotor.mStiffness	= 0.0f;
 								ArticulatedDesc.mMotor.mDamping		= 1000.0f;

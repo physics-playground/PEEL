@@ -7,7 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
-#include "../Pint.h"
+#include "../PEEL/Pint.h"
 
 #include "../PINT_Common/PINT_Common.h"
 
@@ -145,7 +145,8 @@ void PEEL_ContactModifyCallback::onContactModify(PxContactModifyPair* const pair
 			PxU32	mContactIndex;
 			PxU32	mUserIndex;
 		};
-		_array<DelayedContact> delayed;
+		//_array<DelayedContact> delayed;
+		PxArray<DelayedContact> delayed;
 
 		for(PxU32 i=0;i<count;i++)
 		{

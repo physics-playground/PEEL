@@ -58,6 +58,8 @@ if (EXISTS "${PHYSX_ROOT_DIR}/compiler/public")
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX3_Shape.cpp
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX3_Vehicles.cpp
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX4_RCA.cpp
+			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX_JointUtils.cpp
+			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX_Names.cpp
 			${PEEL_SOURCE_ROOT}/PINT_Common/PortalJoint.cpp
 			${PEEL_SOURCE_ROOT}/PINT_Common/GearJoint.cpp
 			${PEEL_SOURCE_ROOT}/PINT_Common/RackAndPinion.cpp
@@ -120,6 +122,9 @@ if (EXISTS "${PHYSX_ROOT_DIR}/compiler/public")
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX3_Setup.h
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX3_Shape.h
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX3_Vehicles.h
+			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX_FoundationAPI.h
+			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX_JointUtils.h
+			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonPhysX_Names.h
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_CommonShapes.h
 			${PEEL_SOURCE_ROOT}/PINT_Common/PINT_Ice.h
 			${PEEL_SOURCE_ROOT}/PINT_Common/PortalJoint.h
@@ -244,6 +249,7 @@ if (EXISTS "${PHYSX_ROOT_DIR}/compiler/public")
 			PUBLIC ${PEEL_APPLICATION_ROOT}/Ice/APIs/Ice/Plugins/FlexineSDK
 			PUBLIC ${PEEL_APPLICATION_ROOT}/PxFoundation
 			PUBLIC ${PEEL_APPLICATION_ROOT}/PxFoundation/include
+			PUBLIC ${PEEL_APPLICATION_ROOT}/Rock/Src/APIs
 			PUBLIC ${PEEL_PHYSX4_ROOT_DIR}/physx/include
 			PUBLIC ${PEEL_PHYSX4_ROOT_DIR}/physx/include/characterkinematic
 			PUBLIC ${PEEL_PHYSX4_ROOT_DIR}/physx/include/common

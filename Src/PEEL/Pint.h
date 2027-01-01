@@ -14,6 +14,17 @@
 #include "PintRenderPass.h"
 #include "PintSurfaceInterface.h"
 
+	///////////////////////////////////////////////////////////////////////////
+
+	#define	PINT_VERSION	2		// Increase this number each time the API or ABI changes.
+
+	// Convenience macro for PINT plugins to export expected functions.
+	#define DECLARE_PINT_EXPORTS																	\
+	extern "C"	__declspec(dllexport)	udword		GetPintVersion()	{ return PINT_VERSION;	}	\
+	extern "C"	__declspec(dllexport)	PintPlugin*	GetPintPlugin() /* Plugins must implement this one */;
+
+	///////////////////////////////////////////////////////////////////////////
+
 	class Pint;
 	class PintSQ;
 	class PintShapeRenderer;
@@ -182,6 +193,21 @@
 		virtual	void	ModifyContacts(Pint& pint, udword nb_pairs, PintContactModifyProvider& provider)	= 0;
 	};
 
+	// ### experimental
+	struct PintOverride
+	{
+		void	Init()
+		{
+			mNbIter	= INVALID_ID;
+			mSleeping = INVALID_ID;
+			mUseGPU = INVALID_ID;
+		}
+
+		udword	mNbIter;
+		BOOL	mSleeping;
+		BOOL	mUseGPU;
+	};
+
 	//! Contains scene-related parameters. This is used to initialize each PINT engine, *before* the test itself is setup.
 	class PINT_WORLD_CREATE : public Allocateable
 	{
@@ -199,7 +225,8 @@
 //										mFilterCallback				(null),
 										mContactNotifyCallback		(null),
 										mContactModifyCallback		(null),
-										mContactModifyCallback2		(null)
+										mContactModifyCallback2		(null),
+										mOverride					(null)
 									{
 										mGlobalBounds.SetEmpty();
 									}
@@ -232,6 +259,7 @@
 		PintContactNotifyCallback*	mContactNotifyCallback;
 		PintContactModifyCallback*	mContactModifyCallback;
 		PintContactModifyCallback2*	mContactModifyCallback2;
+		PintOverride*				mOverride;
 
 		inline	const char*			GetTestName()	const	{ return mTestName;	}
 //		inline	const char*			GetTestDesc()	const	{ return mTestDesc;	}
@@ -243,7 +271,9 @@
 						mName				(null),
 						mStaticFriction		(static_friction),
 						mDynamicFriction	(dynamic_friction),
-						mRestitution		(restitution)
+						mRestitution		(restitution),
+						mStiffness			(0.0f),
+						mDamping			(0.0f)
 					{
 					}
 
@@ -251,23 +281,39 @@
 						mName				(material.mName),
 						mStaticFriction		(material.mStaticFriction),
 						mDynamicFriction	(material.mDynamicFriction),
-						mRestitution		(material.mRestitution)
+						mRestitution		(material.mRestitution),
+						mStiffness			(material.mStiffness),
+						mDamping			(material.mDamping)
 					{
 					}
 
 		const char*	mName;
 		float		mStaticFriction;
 		float		mDynamicFriction;
+		// For rigid contacts - restitution is ignored if mStiffness or mDamping are non zero.
 		float		mRestitution;
+		// For soft/"compliant" contacts - zero for rigid contacts, non-zero for soft contacts.
+		float		mStiffness;
+		float		mDamping;
 	};
 
 	///////////////////////////////////////////////////////////////////////////
 
-	enum ShapeSharing
+	enum PintShapeSharing
 	{
 		SHAPE_SHARING_UNDEFINED,	// Let the per-plugin UI decide
 		SHAPE_SHARING_YES,
-		SHAPE_SHARING_NO
+		SHAPE_SHARING_NO,
+
+		SHAPE_SHARING_FORCE_DWORD	= 0x7fffffff
+	};
+
+	enum PintShapeFlags
+	{
+		SHAPE_FLAGS_DEFAULT		=	0,
+		SHAPE_FLAGS_INACTIVE	=	(1<<0),	// Just for visuals
+
+		SHAPE_FLAGS_FORCE_DWORD	= 0x7fffffff
 	};
 
 	struct PINT_SHAPE_CREATE : public Allocateable
@@ -278,6 +324,7 @@
 												mMaterial	(null),
 												mRenderer	(null),
 												mSharing	(SHAPE_SHARING_UNDEFINED),
+												mFlags		(SHAPE_FLAGS_DEFAULT),
 												mNext		(null)
 											{
 												mLocalPos.Zero();
@@ -292,6 +339,7 @@
 												mMaterial	(desc.mMaterial),
 												mRenderer	(desc.mRenderer),
 												mSharing	(desc.mSharing),
+												mFlags		(desc.mFlags),
 												mNext		(desc.mNext)
 											{
 											}
@@ -311,7 +359,8 @@
 		Quat								mLocalRot;
 		const PINT_MATERIAL_CREATE*			mMaterial;
 		mutable PintShapeRenderer*			mRenderer;
-		ShapeSharing						mSharing;
+		PintShapeSharing					mSharing;
+		PintShapeFlags						mFlags;
 
 		inline_	const PINT_SHAPE_CREATE*	_GetNext()						const	{ return mNext;	}
 		inline_	void						SetNext(const PINT_SHAPE_CREATE* next)	{ mNext = next;	}
@@ -435,12 +484,13 @@
 
 	struct PINT_MESH_DATA_CREATE// : public Allocateable
 	{
-									PINT_MESH_DATA_CREATE() : mDeformable(false)
+									PINT_MESH_DATA_CREATE() : mDynamic(false), mDeformable(false)
 									{
 									}
 
 									PINT_MESH_DATA_CREATE(const PINT_MESH_DATA_CREATE& desc) :
 										mSurface	(desc.mSurface),
+										mDynamic	(desc.mDynamic),
 										mDeformable	(desc.mDeformable)
 									{
 									}
@@ -468,6 +518,7 @@
 		private:
 		PintSurfaceInterface		mSurface;
 		public:
+		bool						mDynamic;
 		bool						mDeformable;
 	};
 
@@ -568,24 +619,29 @@
 												mRotation.Identity();
 												mLinearVelocity.Zero();
 												mAngularVelocity.Zero();
+
 												mCOMLocalOffset.Zero();
+												mExplicitInertiaTensor.SetNotUsed();
+												mExplicitMassLocalPose.Identity();
 											}
 
 											PINT_OBJECT_CREATE(const PINT_OBJECT_CREATE& desc) :
-												mName			(desc.mName),
-												mExtraShapes	(desc.mExtraShapes),
-												mShape			(desc.mShape),
-												mPosition		(desc.mPosition),
-												mRotation		(desc.mRotation),
-												mCOMLocalOffset	(desc.mCOMLocalOffset),
-												mLinearVelocity	(desc.mLinearVelocity),
-												mAngularVelocity(desc.mAngularVelocity),
-												mMass			(desc.mMass),
-												mMassForInertia	(desc.mMassForInertia),
-												mCollisionGroup	(desc.mCollisionGroup),
-												mKinematic		(desc.mKinematic),
-												mAddToWorld		(desc.mAddToWorld),
-												mAddToDatabase	(desc.mAddToDatabase)
+												mName					(desc.mName),
+												mExtraShapes			(desc.mExtraShapes),
+												mShape					(desc.mShape),
+												mPosition				(desc.mPosition),
+												mRotation				(desc.mRotation),
+												mLinearVelocity			(desc.mLinearVelocity),
+												mAngularVelocity		(desc.mAngularVelocity),
+												mCOMLocalOffset			(desc.mCOMLocalOffset),
+												mExplicitInertiaTensor	(desc.mExplicitInertiaTensor),
+												mExplicitMassLocalPose	(desc.mExplicitMassLocalPose),
+												mMass					(desc.mMass),
+												mMassForInertia			(desc.mMassForInertia),
+												mCollisionGroup			(desc.mCollisionGroup),
+												mKinematic				(desc.mKinematic),
+												mAddToWorld				(desc.mAddToWorld),
+												mAddToDatabase			(desc.mAddToDatabase)
 											{
 											}
 
@@ -601,11 +657,16 @@
 		public:
 				Point						mPosition;
 				Quat						mRotation;
-				Point						mCOMLocalOffset;
 				Point						mLinearVelocity;
 				Point						mAngularVelocity;
+				// Use mass & optionally mCOMLocalOffset to let plugins compute the inertia from the shapes.
+				// Use mass, mExplicitInertiaTensor, mExplicitMassLocalPose to explicitly set the inertia from the test.
+				Point						mCOMLocalOffset;
+				Point						mExplicitInertiaTensor;
+				PR							mExplicitMassLocalPose;
 				float						mMass;
 				float						mMassForInertia;	// If negative, use the same as mMass.
+				//
 				PintCollisionGroup			mCollisionGroup;	// 0-31
 				bool						mKinematic;
 				bool						mAddToWorld;		// Add to scene. Typically false for aggregated parts.
@@ -767,11 +828,11 @@
 
 	struct PINT_JOINT_CREATE : public Allocateable
 	{
-						PINT_JOINT_CREATE(PintJoint type) :
+						PINT_JOINT_CREATE(PintJoint type, PintActorHandle object0 = null, PintActorHandle object1 = null) :
 							mName		(null),
 							mType		(type),
-							mObject0	(null),
-							mObject1	(null)
+							mObject0	(object0),
+							mObject1	(object1)
 						{
 						}
 
@@ -800,25 +861,21 @@
 				}
 
 				PINT_SPHERICAL_JOINT_CREATE(PintActorHandle object0, PintActorHandle object1, const PR& p0, const PR& p1) :
-					PINT_JOINT_CREATE	(PINT_JOINT_SPHERICAL),
+					PINT_JOINT_CREATE	(PINT_JOINT_SPHERICAL, object0, object1),
 					mLocalPivot0		(p0),
 					mLocalPivot1		(p1),
 					mLimits				(-1.0f, -1.0f)
 				{
-					mObject0 = object0;
-					mObject1 = object1;
 				}
 
 				PINT_SPHERICAL_JOINT_CREATE(PintActorHandle object0, PintActorHandle object1, const Point& p0, const Point& p1) :
-					PINT_JOINT_CREATE	(PINT_JOINT_SPHERICAL),
+					PINT_JOINT_CREATE	(PINT_JOINT_SPHERICAL, object0, object1),
 					mLimits				(-1.0f, -1.0f)
 				{
 					mLocalPivot0.mPos = p0;
 					mLocalPivot0.mRot.Identity();
 					mLocalPivot1.mPos = p1;
 					mLocalPivot1.mRot.Identity();
-					mObject0 = object0;
-					mObject1 = object1;
 				}
 
 				PINT_SPHERICAL_JOINT_CREATE(const PINT_SPHERICAL_JOINT_CREATE& create) :
@@ -963,11 +1020,11 @@
 
 	struct PINT_DISTANCE_JOINT_CREATE : PINT_JOINT_CREATE
 	{
-					PINT_DISTANCE_JOINT_CREATE() :
-						PINT_JOINT_CREATE	(PINT_JOINT_DISTANCE),
-						mLocalPivot0		(Point(0.0f, 0.0f, 0.0f)),
-						mLocalPivot1		(Point(0.0f, 0.0f, 0.0f)),
-						mLimits				(-1.0f, -1.0f)
+					PINT_DISTANCE_JOINT_CREATE(PintActorHandle object0 = null, PintActorHandle object1 = null, float minLimit = -1.0f, float maxLimit = -1.0f, const Point& p0 = Point(0.0f, 0.0f, 0.0f), const Point& p1 = Point(0.0f, 0.0f, 0.0f)) :
+						PINT_JOINT_CREATE	(PINT_JOINT_DISTANCE, object0, object1),
+						mLocalPivot0		(p0),
+						mLocalPivot1		(p1),
+						mLimits				(minLimit, maxLimit)
 					{
 					}
 
@@ -1213,6 +1270,7 @@
 		bool	mFixBase;
 	};
 
+	// Motor / drive / actuator.
 	struct PINT_RC_ARTICULATED_MOTOR_CREATE : public Allocateable
 	{
 				PINT_RC_ARTICULATED_MOTOR_CREATE() :
@@ -1227,6 +1285,13 @@
 		float	mDamping;
 		float	mMaxForce;
 		bool	mAccelerationDrive;
+	};
+
+	enum PintMotorFlags
+	{
+		PINT_MOTOR_NONE		=	0,		// Joint has no drive / motor / actuator
+		PINT_MOTOR_VELOCITY	=	(1<<0),	// Joint has a velocity drive
+		PINT_MOTOR_POSITION	=	(1<<1),	// Joint has a position drive
 	};
 
 	struct PINT_RC_ARTICULATED_BODY_CREATE	: public Allocateable
@@ -1245,8 +1310,9 @@
 											mMaxSwing2Limit		(-1.0f),
 											mFrictionCoeff		(0.5f),
 											mMaxJointVelocity	(1000000.f),
-											mUseMotor			(false),
-											mTargetVel			(0.0f)
+											mMotorFlags			(PINT_MOTOR_NONE),
+											mTargetVel			(0.0f),
+											mTargetPos			(0.0f)
 											{
 												mLocalPivot0.Identity();
 												mLocalPivot1.Identity();
@@ -1271,9 +1337,10 @@
 		float								mFrictionCoeff;		// See PxArticulationJointReducedCoordinate::setFrictionCoefficient()
 		float								mMaxJointVelocity;	// See PxArticulationJointReducedCoordinate::setMaxJointVelocity()
 		//
-		bool								mUseMotor;
+		PintMotorFlags						mMotorFlags;
 		PINT_RC_ARTICULATED_MOTOR_CREATE	mMotor;
 		float								mTargetVel;
+		float								mTargetPos;
 	};
 
 	///////////////////////////////////////////////////////////////////////////
@@ -1287,6 +1354,7 @@
 		bool	mSupportCylinders;
 		bool	mSupportConvexes;
 		bool	mSupportMeshes;
+		bool	mSupportDynamicMeshes;
 		bool	mSupportDeformableMeshes;
 		bool	mSupportHeightfields;
 		bool	mSupportContactNotifications;
@@ -1560,7 +1628,6 @@
 		virtual	udword				BatchRaycasts				(PintSQThreadContext context, udword nb, PintRaycastHit* dest, const PintRaycastData* raycasts)							{ return NotImplemented("BatchRaycasts");	}
 		virtual	udword				BatchRaycastAny				(PintSQThreadContext context, udword nb, PintBooleanHit* dest, const PintRaycastData* raycasts)							{ return NotImplemented("BatchRaycastAny");	}
 		virtual	udword				BatchRaycastAll				(PintSQThreadContext context, udword nb, PintMultipleHits* dest, Container& stream, const PintRaycastData* raycasts)	{ return NotImplemented("BatchRaycastAll");	}
-//		virtual	bool				Picking						(PintSQThreadContext context, PintRaycastHit* dest, const PintRaycastData& raycast, PintQueryFilterCallback* cb)		{ return NotImplemented("Picking");			}
 		// Sweeps
 		virtual	udword				BatchBoxSweeps				(PintSQThreadContext context, udword nb, PintRaycastHit* dest, const PintBoxSweepData* sweeps)					{ NotImplemented("BatchBoxSweeps");		return 0;	}
 		virtual	udword				BatchSphereSweeps			(PintSQThreadContext context, udword nb, PintRaycastHit* dest, const PintSphereSweepData* sweeps)				{ NotImplemented("BatchSphereSweeps");	return 0;	}
@@ -1660,6 +1727,7 @@
 		virtual	bool				AddRCArticulationToAggregate(PintArticHandle articulation, PintAggregateHandle aggregate)									{ return NotImplemented("AddRCArticulationToAggregate");		}
 		virtual	bool				SetRCADriveEnabled(PintActorHandle handle, bool flag)																		{ return NotImplemented("SetRCADriveEnabled");					}
 		virtual	bool				SetRCADriveVelocity(PintActorHandle handle, float velocity)																	{ return NotImplemented("SetRCADriveVelocity");					}
+		virtual	bool				SetRCADrivePosition(PintActorHandle handle, float position)																	{ return NotImplemented("SetRCADrivePosition");					}
 
 		// Joints - WIP
 		virtual	bool				SetDriveEnabled(PintJointHandle handle, bool flag)									{ return NotImplemented("SetDriveEnabled");				}
@@ -1733,7 +1801,7 @@
 		virtual	udword			GetNbJoints(PintActorHandle handle)						const	{ mPint.NotImplemented("Pint_Actor::GetNbJoints");			return 0;			}
 		virtual	PintJointHandle	GetJoint(PintActorHandle handle, udword index)			const	{ mPint.NotImplemented("Pint_Actor::GetJoint");				return null;		}
 
-		virtual	bool			GetWorldBounds(PintActorHandle handle, AABB& bounds)	const	{ return mPint.NotImplemented("Pint_Actor::GetBounds");							}
+		virtual	bool			GetWorldBounds(PintActorHandle handle, AABB& bounds)	const	{ return mPint.NotImplemented("Pint_Actor::GetWorldBounds");					}
 
 		virtual	void			WakeUp(PintActorHandle handle)									{ mPint.NotImplemented("Pint_Actor::WakeUp");									}
 

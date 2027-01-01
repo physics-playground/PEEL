@@ -29,7 +29,6 @@
 		virtual	IceWindow*			InitGUI(IceWidget* parent, Widgets* owner, PintGUIHelper& helper)							= 0;
 
 		virtual	bool				HasSpecialGroundPlane()	const																= 0;
-//		virtual	bool				NeedsVertexNormals()	const																= 0;
 		virtual	void				SetGroundPlane(bool b)																		= 0;
 		virtual	void				InitScene(const Point& center, float size)													= 0;
 		virtual	void				SetupCamera()																				= 0;
@@ -47,10 +46,22 @@
 
 		// WIP
 		virtual	void				SetupCurrentModelMatrix(const float* m)														{}
+
+		virtual	bool				SupportsMSAA()																		const	{ return true;	}
+		virtual	bool				SupportsWireframeOverlay()															const	{ return true;	}
+		virtual	bool				SupportsScreenQuad()																const	{ return true;	}
+
+		virtual	void				Resize(udword width, udword height)															{}
 	};
 
 	enum RenderModelType
 	{
+#if !PEEL_PUBLIC_BUILD
+		RENDER_MODEL_LEARN,
+		RENDER_MODEL_OUTDOOR,
+		RENDER_MODEL_EXPERIMENT,
+		RENDER_MODEL_WFC,
+#endif
 		RENDER_MODEL_FFP,
 		RENDER_MODEL_SIMPLE_SHADER_1,
 		RENDER_MODEL_SIMPLE_SHADER_2,

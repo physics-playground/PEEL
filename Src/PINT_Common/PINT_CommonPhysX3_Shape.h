@@ -9,12 +9,15 @@
 #ifndef PINT_COMMON_PHYSX3_SHAPE_H
 #define PINT_COMMON_PHYSX3_SHAPE_H
 
-#include "../Pint.h"
+#include "../PEEL/Pint.h"
 
 //#define SHARED_SHAPES_USE_HASH
 
-#ifdef REMOVED
+#if PHYSX_SUPPORT_CUSTOM_GEOMETRY
+	#include "PINT_CommonPhysX5_CustomGeom.h"
+#endif
 
+#ifdef REMOVED
 
 #ifdef SHARED_SHAPES_USE_HASH
 	// Jeeez this stuff is as tedious to use as ever

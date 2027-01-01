@@ -7,7 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
-#include "../Pint.h"
+#include "../PEEL/Pint.h"
 
 #include "../PINT_Common/PINT_Common.h"
 

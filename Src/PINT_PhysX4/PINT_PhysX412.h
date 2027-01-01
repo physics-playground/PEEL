@@ -9,14 +9,14 @@
 #ifndef PINT_PHYSX411_H
 #define PINT_PHYSX411_H
 
-#include "../Pint.h"
+#include "../PEEL/Pint.h"
 #include "../PINT_Common/PINT_CommonPhysX3.h"
 #include "../PINT_Common/PINT_CommonPhysX3_Vehicles.h"
 
 	class PhysX : public SharedPhysX_Vehicles
 	{
 		public:
-										PhysX(const EditableParams& params);
+										PhysX(const EditableParams& params, const char* test_name);
 		virtual							~PhysX();
 
 		// Pint
@@ -46,6 +46,6 @@
 	void		PhysX_Close();
 	PhysX*		GetPhysX();
 
-	extern "C"	__declspec(dllexport)	PintPlugin*	GetPintPlugin();
+	DECLARE_PINT_EXPORTS
 
 #endif
