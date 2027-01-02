@@ -19,11 +19,22 @@ out/
 /Src/*
 !/Src/.clang-format
 !/Src/.clang-tidy
+!/Src/#Compiler_vs2017/
+!/Src/#Compiler_vs2019/
 !/Src/PEEL/
 !/Src/PINT_Common/
 !/Src/PINT_PhysX4/
 !/Src/PINT_Skeleton/
 !/Src/PINT_Jolt/
+!/Src/PINT_Bepu/
+!/Src/PINT_Box3d/
+!/Src/PINT_Jolt_5_2_0/
+!/Src/PINT_Jolt_5_5_0/
+!/Src/PINT_MuJoCo_3_3_2/
+!/Src/PINT_PhysX5_1_0/
+!/Src/PINT_PhysX5_4_2_GitHub/
+!/Src/PINT_PhysX5_5_0_GitHub/
+!/Src/PINT_PhysX5_6_0_GitHub/
 
 /Src/**/Debug/**
 /Src/**/Release/**

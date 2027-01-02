@@ -9,16 +9,11 @@
 // WARNING: this file is compiled by all PhysX3 plug-ins, so put only the code here that is "the same" for all versions.
 
 #include "stdafx.h"
-#include "../Pint.h"
-#include "../PintShapeRenderer.h"
+#include "../PEEL/Pint.h"
+#include "../PEEL/PintShapeRenderer.h"
 #include "PINT_Common.h"
 #include "PINT_CommonPhysX3.h"
-//#include "PINT_CommonPhysX5_Fluid.h"
-
-#if PHYSX_SUPPORT_CUSTOM_GEOMETRY
-//	#include "PINT_CommonPhysX5_CustomGeom.h"
-	#include "extensions/PxCustomGeometryExt.h"
-#endif
+#include "PINT_CommonPhysX5_Fluid.h"
 
 #pragma warning(disable:4355)	// 'this' : used in base member initializer list
 
@@ -81,6 +76,9 @@ static const char* gDebugVizNames[] =
 	"Visualize collision dynamics",
 	"Visualize joint local frames",
 	"Visualize joint limits",
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+	"Visualize SDF",
+#endif
 #ifndef IS_PHYSX_3_2
 	"Visualize MBP regions",
 #endif
@@ -106,6 +104,9 @@ static PxVisualizationParameter::Enum gDebugVizIndex[] =
 	PxVisualizationParameter::eCOLLISION_DYNAMIC,
 	PxVisualizationParameter::eJOINT_LOCAL_FRAMES,
 	PxVisualizationParameter::eJOINT_LIMITS,
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+	PxVisualizationParameter::eSDF,
+#endif
 #ifndef IS_PHYSX_3_2
 	PxVisualizationParameter::eMBP_REGIONS,
 #endif
@@ -198,16 +199,6 @@ PxU32 MemoryInputData::tell() const
 
 ///////////////////////////////////////////////////////////////////////////////
 
-MotorData::MotorData()
-{
-}
-
-MotorData::~MotorData()
-{
-}
-
-///////////////////////////////////////////////////////////////////////////////
-
 static const PxQuat q = PxShortestRotation(PxVec3(0.0f, 1.0f, 0.0f), PxVec3(1.0f, 0.0f, 0.0f));
 
 void PhysX3::ComputeCapsuleTransform(PR& dst, const PR& src)
@@ -289,45 +280,54 @@ PxRigidBody* PhysX3::GetRigidBody(PintActorHandle handle)
 
 static void SetMassProperties(const PINT_OBJECT_CREATE& desc, PxRigidBody& rigid_body)
 {
-//	const PxVec3& LocalCOMOffset = ToPxVec3(desc.mCOMLocalOffset);
-
-	const PxVec3 ZeroCOM(0.0f);
-
-	if(desc.mMassForInertia<0.0f)
+	if(desc.mExplicitInertiaTensor.IsNotUsed())
 	{
-		//bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMass, &ZeroCOM);
-		bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMass/*, desc.mCOMLocalOffset.IsNonZero() ? &LocalCOMOffset : NULL*/);
-//		bool status = PxRigidBodyExt::updateMassAndInertia(rigid_body, desc.mMass/*, desc.mCOMLocalOffset.IsNonZero() ? &LocalCOMOffset : NULL*/);
-		ASSERT(status);
+	//	const PxVec3& LocalCOMOffset = ToPxVec3(desc.mCOMLocalOffset);
+
+		//const PxVec3 ZeroCOM(0.0f);
+
+		if(desc.mMassForInertia<0.0f)
+		{
+			//bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMass, &ZeroCOM);
+			bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMass/*, desc.mCOMLocalOffset.IsNonZero() ? &LocalCOMOffset : NULL*/);
+	//		bool status = PxRigidBodyExt::updateMassAndInertia(rigid_body, desc.mMass/*, desc.mCOMLocalOffset.IsNonZero() ? &LocalCOMOffset : NULL*/);
+			ASSERT(status);
+		}
+		else
+		{
+			//bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMassForInertia, &ZeroCOM);
+			bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMassForInertia/*, desc.mCOMLocalOffset.IsNonZero() ? &LocalCOMOffset : NULL*/);
+			ASSERT(status);
+			rigid_body.setMass(desc.mMass);
+		}
+
+		if(desc.mCOMLocalOffset.IsNonZero())
+		{
+			PxTransform Pose = rigid_body.getCMassLocalPose();
+			Pose.p += ToPxVec3(desc.mCOMLocalOffset);
+			rigid_body.setCMassLocalPose(Pose);
+		}
+
+		if(0)
+		{
+			PxTransform GlobalPose = rigid_body.getGlobalPose();
+
+			PxTransform Pose = rigid_body.getCMassLocalPose();
+			//printf("%f %f %f\n", Pose.p.x, Pose.p.y, Pose.p.z);
+			Pose.p = PxVec3(0.0f);
+			//Pose.q = GlobalPose.q;
+			Pose.q = PxQuat(PxIdentity);
+			rigid_body.setCMassLocalPose(Pose);
+		}
+
+	//	rigid_body.setMassSpaceInertiaTensor(PxVec3(1.0f));
 	}
 	else
 	{
-		//bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMassForInertia, &ZeroCOM);
-		bool status = PxRigidBodyExt::setMassAndUpdateInertia(rigid_body, desc.mMassForInertia/*, desc.mCOMLocalOffset.IsNonZero() ? &LocalCOMOffset : NULL*/);
-		ASSERT(status);
 		rigid_body.setMass(desc.mMass);
+		rigid_body.setMassSpaceInertiaTensor(ToPxVec3(desc.mExplicitInertiaTensor));
+		rigid_body.setCMassLocalPose(ToPxTransform(desc.mExplicitMassLocalPose));
 	}
-
-	if(desc.mCOMLocalOffset.IsNonZero())
-	{
-		PxTransform Pose = rigid_body.getCMassLocalPose();
-		Pose.p += ToPxVec3(desc.mCOMLocalOffset);
-		rigid_body.setCMassLocalPose(Pose);
-	}
-
-	if(0)
-	{
-		PxTransform GlobalPose = rigid_body.getGlobalPose();
-
-		PxTransform Pose = rigid_body.getCMassLocalPose();
-		//printf("%f %f %f\n", Pose.p.x, Pose.p.y, Pose.p.z);
-		Pose.p = PxVec3(0.0f);
-		//Pose.q = GlobalPose.q;
-		Pose.q = PxQuat(PxIdentity);
-		rigid_body.setCMassLocalPose(Pose);
-	}
-
-//	rigid_body.setMassSpaceInertiaTensor(PxVec3(1.0f));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -462,16 +462,18 @@ static const bool gHingeDriveIsAcceleration = false;
 
 PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CREATE& desc)
 {
-	const bool use_d6_joint = mParams.mUseD6Joint;
+	const bool use_d6_joint = mParams.mUseD6Joints;
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 	const bool enable_projection = mParams.mEnableJointProjection;
 	const float projection_linear_tolerance = mParams.mProjectionLinearTolerance;
 	const float projection_angular_tolerance = mParams.mProjectionAngularTolerance * DEGTORAD;
-	const float ContactDistance = GetJointContactDistance(mParams);
-
-	PxRigidActor* actor0 = (PxRigidActor*)desc.mObject0;
-	PxRigidActor* actor1 = (PxRigidActor*)desc.mObject1;
-
 //	projection_angular_tolerance *= DEGTORAD;
+#endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+	const float ContactDistance = GetJointContactDistance(mParams);
+#endif
+	PxRigidActor* actor0 = reinterpret_cast<PxRigidActor*>(desc.mObject0);
+	PxRigidActor* actor1 = reinterpret_cast<PxRigidActor*>(desc.mObject1);
 
 	PxJoint* CreatedJoint = null;
 	bool NeedsExtendedLimits = false;
@@ -503,8 +505,34 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 					j->setMotion(PxD6Axis::eTWIST, PxD6Motion::eFREE);
 					j->setMotion(PxD6Axis::eSWING1, PxD6Motion::eFREE);
 					j->setMotion(PxD6Axis::eSWING2, PxD6Motion::eFREE);
-
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					SetupD6Projection(j, enable_projection, projection_linear_tolerance, projection_angular_tolerance);
+#endif
+					const bool ValidLimits = IsSphericalLimitEnabled(jc.mLimits);
+					if(ValidLimits)
+					{
+						// ### names
+						//const PxJointLimitCone limits(jc.mLimits.mMinValue, jc.mLimits.mMaxValue);
+						//const PxJointLimitCone limits(jc.mLimits.mMinValue, jc.mLimits.mMaxValue, PxSpring(120.0f, 1.0f));
+						const PxJointLimitCone limits(jc.mLimits.mMinValue, jc.mLimits.mMaxValue, PxSpring(1000.0f, 100.0f));
+						//const PxJointLimitCone limits(jc.mLimits.mMinValue, jc.mLimits.mMaxValue, PxSpring(100000.0f, 10000.0f));
+						//j->setLimitCone(limits);
+
+						j->setMotion(PxD6Axis::eTWIST, PxD6Motion::eLIMITED);
+						j->setTwistLimit(PxJointAngularLimitPair(-0.1f, 0.1f, PxSpring(1000.0f, 100.0f)));
+
+						j->setMotion(PxD6Axis::eSWING1, PxD6Motion::eLIMITED);
+						j->setMotion(PxD6Axis::eSWING2, PxD6Motion::eLIMITED);
+
+/*						j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+							, ContactDistance
+#endif
+							));*/
+		//					j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ, 0.0f));
+		//					j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ, PxSpring(100.0f, 10.0f)));
+						j->setSwingLimit(PxJointLimitCone(jc.mLimits.mMinValue, jc.mLimits.mMaxValue, PxSpring(1000.0f, 100.0f)));
+					}
 				}
 			}
 			else
@@ -536,7 +564,11 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 			const float minLimitAngle = jc.mLimits.mMinValue;
 			const float maxLimitAngle = jc.mLimits.mMaxValue;
 
-			const PxJointAngularLimitPair limit(minLimitAngle, maxLimitAngle, ContactDistance);
+			const PxJointAngularLimitPair limit(minLimitAngle, maxLimitAngle
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+				, ContactDistance
+#endif
+			);
 			const bool IsLimitedHinge = HingeNeedsLimits(minLimitAngle, maxLimitAngle);
 			NeedsExtendedLimits = IsLimitedHinge && (minLimitAngle<=-PI || maxLimitAngle>=PI);
 //			limit.restitution	= 0.0f;
@@ -568,9 +600,9 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 					j->setMotion(PxD6Axis::eTWIST, PxD6Motion::eLIMITED);
 					}
 
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					SetupD6Projection(j, enable_projection, projection_linear_tolerance, projection_angular_tolerance);
-
-
+#endif
 					if(jc.mUseMotor)
 					{
 						const PxD6JointDrive drive(gHingeDriveStiffness, gHingeDriveDamping, gHingeDriveForceLimit, gHingeDriveIsAcceleration);
@@ -661,11 +693,13 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 						j->setRevoluteJointFlag(PxRevoluteJointFlag::eLIMIT_ENABLED, true);
 					}
 
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					if(enable_projection)
 					{
 						j->setProjectionLinearTolerance(projection_linear_tolerance);
 						j->setProjectionAngularTolerance(projection_angular_tolerance);
 					}
+#endif
 	/*
 			PxRevoluteJoint* rv = PxRevoluteJointCreate(physics, b0->mBody, PxTransform::createIdentity(), b1->mBody, PxTransform::createIdentity());
 			mJoints[i] = rv;
@@ -697,12 +731,6 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 						j->setDriveVelocity(jc.mDriveVelocity);
 						j->setDriveForceLimit(l);
 						j->setDriveGearRatio(r);
-
-	/*					ASSERT(!j->userData);
-						MotorData* MD = ICE_NEW(MotorData);
-						j->userData = MD;
-						// We store the ptr in a redundant array just to be able to conveniently release the objects when closing.
-						mMotorData.push_back(MD);*/
 					}
 
 	//				j->getConstraint()->setFlag(PxConstraintFlag::eDRIVE_LIMITS_ARE_FORCES, true);
@@ -727,7 +755,11 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 			const float minLimitAngle = jc.mLimits.mMinValue;
 			const float maxLimitAngle = jc.mLimits.mMaxValue;
 
-			const PxJointAngularLimitPair limit(minLimitAngle, maxLimitAngle, ContactDistance);
+			const PxJointAngularLimitPair limit(minLimitAngle, maxLimitAngle
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+				, ContactDistance
+#endif
+			);
 			const bool IsLimitedHinge = HingeNeedsLimits(minLimitAngle, maxLimitAngle);
 			NeedsExtendedLimits = IsLimitedHinge && (minLimitAngle<=-PI || maxLimitAngle>=PI);
 //			limit.restitution	= 0.0f;
@@ -750,8 +782,9 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 					j->setMotion(PxD6Axis::eTWIST, PxD6Motion::eLIMITED);
 					}
 
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					SetupD6Projection(j, enable_projection, projection_linear_tolerance, projection_angular_tolerance);
-
+#endif
 					if(jc.mUseMotor)
 					{
 						const PxD6JointDrive drive(gHingeDriveStiffness, gHingeDriveDamping, gHingeDriveForceLimit, gHingeDriveIsAcceleration);
@@ -778,12 +811,13 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 						j->setRevoluteJointFlag(PxRevoluteJointFlag::eLIMIT_ENABLED, true);
 					}
 
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					if(enable_projection)
 					{
 						j->setProjectionLinearTolerance(projection_linear_tolerance);
 						j->setProjectionAngularTolerance(projection_angular_tolerance);
 					}
-
+#endif
 					if(jc.mUseMotor)
 					{
 						j->setRevoluteJointFlag(PxRevoluteJointFlag::eDRIVE_ENABLED, true);
@@ -796,12 +830,6 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 						j->setDriveVelocity(jc.mDriveVelocity);
 						j->setDriveForceLimit(l);
 						j->setDriveGearRatio(r);
-
-		/*					ASSERT(!j->userData);
-						MotorData* MD = ICE_NEW(MotorData);
-						j->userData = MD;
-						// We store the ptr in a redundant array just to be able to conveniently release the objects when closing.
-						mMotorData.push_back(MD);*/
 					}
 
 		//			j->getConstraint()->setFlag(PxConstraintFlag::eDRIVE_LIMITS_ARE_FORCES, true);
@@ -835,7 +863,9 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 				if(j)
 				{
 					CreatedJoint = j;
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					SetupD6Projection(j, enable_projection, projection_linear_tolerance, projection_angular_tolerance);
+#endif
 				}
 			}
 			else
@@ -895,7 +925,11 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 							if(jc.mSpring.mStiffness==0.0f && jc.mSpring.mDamping==0.0f)
 							{
 								//### these hard joints are better looking against limits but don't support "springs", at least in this form
-								Limits = PxJointLinearLimitPair(PxTolerancesScale(), MinLimit, MaxLimit, ContactDistance);
+								Limits = PxJointLinearLimitPair(PxTolerancesScale(), MinLimit, MaxLimit
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+									, ContactDistance
+#endif
+								);
 							}
 
 
@@ -927,7 +961,9 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 
 					}
 
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 					SetupD6Projection(j, enable_projection, projection_linear_tolerance, projection_angular_tolerance);
+#endif
 				}
 			}
 			else
@@ -1007,7 +1043,11 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 					if(jc.mMinTwist<jc.mMaxTwist)
 					{
 						j->setMotion(PxD6Axis::eTWIST, PxD6Motion::eLIMITED);
-						const PxJointAngularLimitPair Limits(jc.mMinTwist, jc.mMaxTwist, ContactDistance);
+						const PxJointAngularLimitPair Limits(jc.mMinTwist, jc.mMaxTwist
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+							, ContactDistance
+#endif
+						);
 	//					const PxJointAngularLimitPair Limits(jc.mMinTwist, jc.mMaxTwist);
 						j->setTwistLimit(Limits);
 					}
@@ -1037,7 +1077,11 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 							MaxSwingZ = 0.0f;
 
 	//					j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ));
-						j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ, ContactDistance));
+						j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+							, ContactDistance
+#endif
+						));
 	//					j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ, 0.0f));
 	//					j->setSwingLimit(PxJointLimitCone(MaxSwingY, MaxSwingZ, PxSpring(100.0f, 10.0f)));
 					}
@@ -1066,7 +1110,11 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 
 	#ifdef NEW_D6_API
 							//const PxJointLinearLimitPair Limits(MinLimit, MaxLimit, PxSpring(500.0f, 30.0f));
-							const PxJointLinearLimitPair Limits(PxTolerancesScale(), MinLimit, MaxLimit, ContactDistance);
+							const PxJointLinearLimitPair Limits(PxTolerancesScale(), MinLimit, MaxLimit
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+								, ContactDistance
+#endif
+							);
 							j->setLinearLimit(Axis, Limits);
 	#endif
 						}
@@ -1232,7 +1280,9 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 #endif
 		CreatedJoint->setConstraintFlag(PxConstraintFlag::eCOLLISION_ENABLED, gEnableCollisionBetweenJointed);
 		CreatedJoint->setConstraintFlag(PxConstraintFlag::eVISUALIZATION, true);
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 		CreatedJoint->setConstraintFlag(PxConstraintFlag::ePROJECTION, enable_projection);
+#endif
 #if PHYSX_SUPPORT_DISABLE_PREPROCESSING
 		const bool disable_preprocessing = mParams.mDisablePreprocessing;
 		CreatedJoint->setConstraintFlag(PxConstraintFlag::eDISABLE_PREPROCESSING, disable_preprocessing);
@@ -1294,11 +1344,15 @@ PintJointHandle SharedPhysX::CreateJoint(PxPhysics& physics, const PINT_JOINT_CR
 
 static SharedPhysX* gPhysX = null;
 
-SharedPhysX::SharedPhysX(const EditableParams& params) :
+SharedPhysX::SharedPhysX(const EditableParams& params, const char* test_name) :
 	mFoundation				(null),
 	mPhysics				(null),
 	mScene					(null),
+#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+	mCookingParams			(PxTolerancesScale()),
+#else
 	mCooking				(null),
+#endif
 	mDefaultMaterial		(null),
 #ifdef PHYSX_SUPPORT_CHARACTERS
 	mControllerManager		(null),
@@ -1318,6 +1372,9 @@ SharedPhysX::SharedPhysX(const EditableParams& params) :
 	mScratchPad				(null),
 	mScratchPadSize			(0),
 #endif
+#ifdef PHYSX_NO_USERDATA_RCA_JOINT
+	mJointRCA_UserData		(null),
+#endif
 #ifndef IS_PHYSX_3_2
 	mInvisibles				(null),
 #endif
@@ -1329,6 +1386,7 @@ SharedPhysX::SharedPhysX(const EditableParams& params) :
 #ifdef SHARED_SHAPES_USE_HASH
 	mSphereShapes = null;
 #endif
+	PhysX3::GetOptionsFromGUI(test_name);
 }
 
 SharedPhysX::~SharedPhysX()
@@ -1345,7 +1403,9 @@ SharedPhysX::~SharedPhysX()
 	ASSERT(!mInvisibles);
 #endif
 	ASSERT(!mFoundation);
+#if !PHYSX_SUPPORT_IMMEDIATE_COOKING
 	ASSERT(!mCooking);
+#endif
 	ASSERT(!mDefaultMaterial);
 #ifdef PHYSX_SUPPORT_CHARACTERS
 	ASSERT(!mControllerManager);
@@ -1408,9 +1468,24 @@ static RaycastCCDManager* gRaycastCCDManager = null;
 
 void SharedPhysX::InitCommon()
 {
+/*	for(PxU32 i=0;i<64000;i++)
+	{
+		const float staticFriction = UnitRandomFloat();
+		const float dynamicFriction = UnitRandomFloat();
+		const float restitution = UnitRandomFloat();
+		const PINT_MATERIAL_CREATE Desc(staticFriction, dynamicFriction, restitution);
+		CreateMaterial(Desc);
+	}*/
+
 	// Create default material
 	{
-		const PINT_MATERIAL_CREATE Desc(mParams.mDefaultStaticFriction, mParams.mDefaultDynamicFriction, 0.0f);
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+		PINT_MATERIAL_CREATE Desc(mParams.mDefaultStaticFriction, mParams.mDefaultDynamicFriction, mParams.mDefaultRestitution);
+		Desc.mStiffness	= mParams.mDefaultContactStiffness;
+		Desc.mDamping	= mParams.mDefaultContactDamping;
+#else
+		const PINT_MATERIAL_CREATE Desc(mParams.mDefaultStaticFriction, mParams.mDefaultDynamicFriction, mParams.mDefaultRestitution);
+#endif
 		mDefaultMaterial = CreateMaterial(Desc);
 		ASSERT(mDefaultMaterial);
 	}
@@ -1433,10 +1508,20 @@ void SharedPhysX::InitCommon()
 
 void SharedPhysX::CloseCommon()
 {
-	mDebugVizHelper.Empty();
+	mDebugVizHelper.Release();
 
 #ifdef SHARED_SHAPES_USE_HASH
 	DELETESINGLE(mSphereShapes);
+#endif
+
+#if PHYSX_SUPPORT_CUSTOM_GEOMETRY
+	const udword NbCylinders = mCylinderCBs.GetNbEntries();
+	for(udword i=0;i<NbCylinders;i++)
+	{
+		CylinderCB* c = reinterpret_cast<CylinderCB*>(mCylinderCBs.GetEntry(i));
+		PX_DELETE(c);
+	}
+	mCylinderCBs.Empty();
 #endif
 
 #ifndef IS_PHYSX_3_2
@@ -1463,12 +1548,17 @@ void SharedPhysX::CloseCommon()
 		MotorData* MD = mMotorData[i];
 		DELETESINGLE(MD);
 	}
+#ifdef PHYSX_NO_USERDATA_RCA_JOINT
+	PX_DELETE(mJointRCA_UserData);
+#endif
 }
 
 #ifndef IS_PHYSX_3_2
 void SharedPhysX::CreateCooking(const PxTolerancesScale& scale, PxMeshPreprocessingFlags mesh_preprocess_params)
 {
+#if !PHYSX_SUPPORT_IMMEDIATE_COOKING
 	ASSERT(!mCooking);
+#endif
 	PxCookingParams Params(scale);
 #if PHYSX_SUPPORT_PX_MESH_MIDPHASE
 	#if PHYSX_SUPPORT_PX_MESH_MIDPHASE2
@@ -1536,19 +1626,23 @@ void SharedPhysX::CreateCooking(const PxTolerancesScale& scale, PxMeshPreprocess
 	Params.gaussMapLimit = mParams.mGaussMapLimit;
 #endif
 
-#ifdef PHYSX_SUPPORT_GPU
+#if PHYSX_SUPPORT_GPU
 	if(mParams.mUseGPU)
 		Params.BUILD_GPU_DATA = true;
 #endif
 
 	//printf("Params.meshPreprocessParams: %d\n", Params.meshPreprocessParams);
 
-#ifdef USE_LOAD_LIBRARY
-	mCooking = (func2)(PX_PHYSICS_VERSION, *mFoundation, Params);
+#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+	mCookingParams = Params;
 #else
-	mCooking = PxCreateCooking(PX_PHYSICS_VERSION, *mFoundation, Params);
+	#ifdef USE_LOAD_LIBRARY
+		mCooking = (func2)(PX_PHYSICS_VERSION, *mFoundation, Params);
+	#else
+		mCooking = PxCreateCooking(PX_PHYSICS_VERSION, *mFoundation, Params);
+	#endif
+		ASSERT(mCooking);
 #endif
-	ASSERT(mCooking);
 }
 #endif
 
@@ -1671,6 +1765,14 @@ void SharedPhysX::SetupDynamic(PxRigidDynamic& rigidDynamic, const PINT_OBJECT_C
 	if(mParams.mEnableContactNotif)
 		rigidDynamic.setContactReportThreshold(mParams.mContactNotifThreshold);
 #endif
+
+/*	if(0 && desc.mName && strstr(desc.mName, "wheel")!=null)
+	{
+		printf("Found wheel: %s\n", desc.mName);
+		rigidDynamic.setContactSlopCoefficient(0.05f);
+		//rigidDynamic.setContactSlopCoefficient(0.5f);
+		//rigidDynamic.setContactSlopCoefficient(5.0f);
+	}*/
 }
 
 void SharedPhysX::ApplyLocalTorques()
@@ -1824,6 +1926,32 @@ void SharedPhysX::SetDisabledGroups(udword nb_groups, const PintDisabledGroups* 
 		PhysX3_SetGroupCollisionFlag(groups[i].mGroup0, groups[i].mGroup1, false);
 }
 
+static float gGroundOffset = 0.0f;
+PintActorHandle SharedPhysX::CreateGroundPlane(const PINT_OBJECT_CREATE& desc)
+{
+	gGroundOffset = desc.mPosition.y;
+	PxRigidStatic* actor = mPhysics->createRigidStatic(PxTransform(PxIdentity));
+	ASSERT(actor);
+
+	SetActorName(actor, desc.mName);
+
+	const PxPlaneGeometry planeGeom;
+#if PHYSX_SUPPORT_RIGIDACTOREX_CREATE_EXCLUSIVE_SHAPE
+	PxShape* NewShape = PxRigidActorExt::createExclusiveShape(*actor, planeGeom, *mDefaultMaterial);
+#else
+	PxShape* NewShape = actor->createShape(planeGeom, *mDefaultMaterial);
+#endif
+	ASSERT(NewShape);
+
+	const PxQuat q = PxShortestRotation(PxVec3(1.0f, 0.0f, 0.0f), PxVec3(0.0f, 1.0f, 0.0f));
+	NewShape->setLocalPose(PxTransform(q));
+
+	SetupShape(*this, mParams, desc.GetFirstShape(), *NewShape, desc.mCollisionGroup, PhysX3::IsDebugVizEnabled());
+
+	AddActorToScene(actor);
+	return CreateHandle(actor);
+}
+
 PintActorHandle SharedPhysX::CreateObject(const PINT_OBJECT_CREATE& desc)
 {
 	const udword NbShapes = desc.GetNbShapes();
@@ -1832,6 +1960,9 @@ PintActorHandle SharedPhysX::CreateObject(const PINT_OBJECT_CREATE& desc)
 
 	ASSERT(mPhysics);
 	ASSERT(mScene);
+
+	if(mParams.mGroundPlane && !desc.mAddToDatabase)
+		return CreateGroundPlane(desc);
 
 	const PxTransform pose(ToPxVec3(desc.mPosition), ToPxQuat(desc.mRotation));
 	ASSERT(pose.isValid());
@@ -1883,7 +2014,11 @@ PintActorHandle SharedPhysX::CreateObject(const PINT_OBJECT_CREATE& desc)
 			bvhDesc.bounds.data		= bounds;
 			bvhDesc.bounds.stride	= sizeof(PxBounds3);
 
+	#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+			PxBVH* bvh = PxCreateBVH(bvhDesc, mPhysics->getPhysicsInsertionCallback());
+	#else
 			PxBVH* bvh = mCooking->createBVH(bvhDesc, mPhysics->getPhysicsInsertionCallback());
+	#endif
 
 			PX_FREE(bounds);
 
@@ -1917,6 +2052,7 @@ bool SharedPhysX::ReleaseObject(PintActorHandle handle)
 	if(RigidActor)
 	{
 #if PHYSX_SUPPORT_RAYCAST_CCD
+	#if PHYSX_SUPPORT_RAYCAST_CCD_UNREGISTER
 		if(gRaycastCCDManager)
 		{
 			// ### not great, to revisit
@@ -1927,11 +2063,10 @@ bool SharedPhysX::ReleaseObject(PintActorHandle handle)
 				PxShape* S;
 				Dyna->getShapes(&S, 1);
 
-	#if PHYSX_SUPPORT_RAYCAST_CCD_UNREGISTER
 				gRaycastCCDManager->unregisterRaycastCCDObject(Dyna, S);
-	#endif
 			}
 		}
+	#endif
 #endif
 
 		RemoveActor(RigidActor);
@@ -2110,6 +2245,25 @@ void SharedPhysX::SetWorldTransform(PintActorHandle handle, const PR& pose)
 		RigidActor->setGlobalPose(Pose);
 //		mScene->resetFiltering(*RigidActor);
 		mActorManager.UpdateTimestamp();
+#if PHYSX_SUPPORT_RAYCAST_CCD
+		// Need to reset the witness point in raycast CCD manager
+	#if PHYSX_SUPPORT_RAYCAST_CCD_UNREGISTER
+		if(gRaycastCCDManager)
+		{
+			// ### not great, to revisit
+			if(RigidActor->getConcreteType()==PxConcreteType::eRIGID_DYNAMIC)
+			{
+				PxRigidDynamic* Dyna = static_cast<PxRigidDynamic*>(RigidActor);
+
+				PxShape* S;
+				Dyna->getShapes(&S, 1);
+
+				gRaycastCCDManager->unregisterRaycastCCDObject(Dyna, S);
+				gRaycastCCDManager->registerRaycastCCDObject(Dyna, S);
+			}
+		}
+	#endif
+#endif
 	}
 	else
 	{
@@ -2296,7 +2450,8 @@ void SharedPhysX::SetWorldAngularVelocity(PintActorHandle handle, const Point& a
 
 ///////////////////////////////////////////////////////////////////////////////
 
-static Point GetLocalVelocity(PintActorHandle handle, bool angular)
+template<const bool angular>
+static Point GetLocalVelocity(PintActorHandle handle)
 {
 	PxRigidBody* RigidBody = PhysX3::GetRigidBody(handle);
 	if(RigidBody)
@@ -2314,12 +2469,12 @@ static Point GetLocalVelocity(PintActorHandle handle, bool angular)
 
 Point SharedPhysX::GetAngularVelocity(PintActorHandle handle)
 {
-	return GetLocalVelocity(handle, true);
+	return GetLocalVelocity<true>(handle);
 }
 
 Point SharedPhysX::GetLinearVelocity(PintActorHandle handle)
 {
-	return GetLocalVelocity(handle, false);
+	return GetLocalVelocity<false>(handle);
 }
 
 static void SetLocalVelocity(PintActorHandle handle, const Point& local_velocity, bool angular)
@@ -2534,10 +2689,15 @@ bool SharedPhysX::EnableKinematic(PintActorHandle handle, bool flag)
 
 ///////////////////////////////////////////////////////////////////////////////
 
-static PxConvexMesh* CreatePhysXConvex(PxPhysics* physics, PxCooking* cooking, udword nb_verts, const Point* verts, PxConvexFlags flags)
+static PxConvexMesh* CreatePhysXConvex(PxPhysics* physics,
+#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+	const PxCookingParams& cookingParams,
+#else
+	PxCooking& cooking,
+#endif
+	udword nb_verts, const Point* verts, PxConvexFlags flags)
 {
 	ASSERT(physics);
-	ASSERT(cooking);
 
 	PxConvexMeshDesc ConvexDesc;
 	ConvexDesc.points.count		= nb_verts;
@@ -2547,12 +2707,12 @@ static PxConvexMesh* CreatePhysXConvex(PxPhysics* physics, PxCooking* cooking, u
 
 	PxConvexMesh* NewConvex;
 #if PHYSX_SUPPORT_INSERTION_CALLBACK
-	if(1)
-	{
-		NewConvex = cooking->createConvexMesh(ConvexDesc, physics->getPhysicsInsertionCallback());
-	}
-	else
-#endif
+	#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+		NewConvex = PxCreateConvexMesh(cookingParams, ConvexDesc, physics->getPhysicsInsertionCallback());
+	#else
+		NewConvex = cooking.createConvexMesh(ConvexDesc, physics->getPhysicsInsertionCallback());
+	#endif
+#else
 	{
 		MemoryOutputStream buf;
 		if(!cooking->cookConvexMesh(ConvexDesc, buf))
@@ -2562,17 +2722,18 @@ static PxConvexMesh* CreatePhysXConvex(PxPhysics* physics, PxCooking* cooking, u
 		NewConvex = physics->createConvexMesh(input);
 	//	printf("3.4 convex: %d vertices\n", NewConvex->getNbVertices());
 	}
+#endif
 	return NewConvex;
 }
 
 PxConvexMesh* SharedPhysX::CreatePhysXConvex(udword nb_verts, const Point* verts, PxConvexFlags flags)
 {
-	return ::CreatePhysXConvex(mPhysics, mCooking, nb_verts, verts, flags);
+	return ::CreatePhysXConvex(mPhysics, GetCooking(), nb_verts, verts, flags);
 }
 
 PintConvexHandle SharedPhysX::CreateConvexObject(const PINT_CONVEX_DATA_CREATE& desc, PintConvexIndex* index)
 {
-	PxConvexMesh* ConvexMesh = ::CreatePhysXConvex(mPhysics, mCooking, desc.mNbVerts, desc.mVerts, mParams.GetConvexFlags());
+	PxConvexMesh* ConvexMesh = ::CreatePhysXConvex(mPhysics, GetCooking(), desc.mNbVerts, desc.mVerts, mParams.GetConvexFlags());
 
 	const udword Index = mConvexObjects.AddObject(ConvexMesh);
 	if(index)
@@ -2592,36 +2753,55 @@ bool SharedPhysX::DeleteConvexObject(PintConvexHandle handle, const PintConvexIn
 
 ///////////////////////////////////////////////////////////////////////////////
 
-static PxTriangleMesh* CreatePhysXMesh(PxPhysics* physics, PxCooking* cooking, const PintSurfaceInterface& surface, bool deformable)
+static PxTriangleMesh* CreatePhysXMesh(PxPhysics* physics, const EditableParams& params,
+#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+	const PxCookingParams& cookingParams,
+#else
+	PxCooking& cooking,
+#endif
+	const PintSurfaceInterface& surface, bool deformable, bool dynamic)
 {
 	ASSERT(physics);
-	ASSERT(cooking);
 
 //		PxCookingParams Params = cooking->getParams();
 //		Params.midphaseDesc.mBVH34Desc.quantized = false;
 //		cooking->setParams(Params);
 
 #if PHYSX_SUPPORT_DEFORMABLE_MESHES
-	PxMeshPreprocessingFlags SavedFlags;
-	#if PHYSX_SUPPORT_QUANTIZED_TREE_OPTION
-	bool SavedQ;
+	#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+		PxCookingParams Params = cookingParams;
+		if(deformable)
+		{
+			Params.midphaseDesc.mBVH34Desc.quantized = false;
+			PxU32 newValue = PxU32(Params.meshPreprocessParams);
+			newValue &= ~PxMeshPreprocessingFlag::eWELD_VERTICES;
+			newValue |= PxMeshPreprocessingFlag::eDISABLE_CLEAN_MESH;
+			newValue |= PxMeshPreprocessingFlag::eDISABLE_ACTIVE_EDGES_PRECOMPUTE;
+			Params.meshPreprocessParams = PxMeshPreprocessingFlag::Enum(newValue);
+	//		printf("Params.meshPreprocessParams: %d\n", Params.meshPreprocessParams);
+		}
+	#else
+		PxMeshPreprocessingFlags SavedFlags;
+		#if PHYSX_SUPPORT_QUANTIZED_TREE_OPTION
+		bool SavedQ;
+		#endif
+		if(deformable)
+		{
+			PxCookingParams Params = cooking.getParams();
+			SavedFlags = Params.meshPreprocessParams;
+		#if PHYSX_SUPPORT_QUANTIZED_TREE_OPTION
+			SavedQ = Params.midphaseDesc.mBVH34Desc.quantized;
+			Params.midphaseDesc.mBVH34Desc.quantized = false;
+		#endif
+			PxU32 newValue = PxU32(Params.meshPreprocessParams);
+			newValue &= ~PxMeshPreprocessingFlag::eWELD_VERTICES;
+			newValue |= PxMeshPreprocessingFlag::eDISABLE_CLEAN_MESH;
+			newValue |= PxMeshPreprocessingFlag::eDISABLE_ACTIVE_EDGES_PRECOMPUTE;
+			Params.meshPreprocessParams = PxMeshPreprocessingFlag::Enum(newValue);
+			cooking.setParams(Params);
+	//		printf("Params.meshPreprocessParams: %d\n", Params.meshPreprocessParams);
+		}
 	#endif
-	if(deformable)
-	{
-		PxCookingParams Params = cooking->getParams();
-		SavedFlags = Params.meshPreprocessParams;
-	#if PHYSX_SUPPORT_QUANTIZED_TREE_OPTION
-		SavedQ = Params.midphaseDesc.mBVH34Desc.quantized;
-		Params.midphaseDesc.mBVH34Desc.quantized = false;
-	#endif
-		PxU32 newValue = PxU32(Params.meshPreprocessParams);
-		newValue &= ~PxMeshPreprocessingFlag::eWELD_VERTICES;
-		newValue |= PxMeshPreprocessingFlag::eDISABLE_CLEAN_MESH;
-		newValue |= PxMeshPreprocessingFlag::eDISABLE_ACTIVE_EDGES_PRECOMPUTE;
-		Params.meshPreprocessParams = PxMeshPreprocessingFlag::Enum(newValue);
-		cooking->setParams(Params);
-//		printf("Params.meshPreprocessParams: %d\n", Params.meshPreprocessParams);
-	}
 #endif
 
 	PxTriangleMeshDesc MeshDesc;
@@ -2633,6 +2813,25 @@ static PxTriangleMesh* CreatePhysXMesh(PxPhysics* physics, PxCooking* cooking, c
 	MeshDesc.triangles.data		= surface.mDFaces;
 //	MeshDesc.flags				= PxMeshFlag::eFLIPNORMALS;
 //	MeshDesc.flags				= 0;
+
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+	PxSDFDesc sdfDesc;
+	if(dynamic)
+	{
+		const_cast<PxCookingParams&>(cookingParams).meshPreprocessParams |= PxMeshPreprocessingFlag::eENABLE_INERTIA;
+
+		sdfDesc.spacing = params.mSDFSpacing;
+		sdfDesc.subgridSize = 6;
+		sdfDesc.bitsPerSubgridPixel = PxSdfBitsPerSubgridPixel::e16_BIT_PER_PIXEL;
+		sdfDesc.numThreadsForSdfConstruction = 16;
+
+		MeshDesc.sdfDesc = &sdfDesc;
+	}
+	else
+	{
+		const_cast<PxCookingParams&>(cookingParams).meshPreprocessParams.clear(PxMeshPreprocessingFlag::eENABLE_INERTIA);
+	}
+#endif
 
 	if(0)
 	{
@@ -2664,15 +2863,17 @@ static PxTriangleMesh* CreatePhysXMesh(PxPhysics* physics, PxCooking* cooking, c
 
 	PxTriangleMesh* NewMesh = null;
 #if PHYSX_SUPPORT_INSERTION_CALLBACK
-	if(1)
 	{
 //		udword NbAllocs = gDefaultAllocator->mTotalNbAllocs;
-		NewMesh = cooking->createTriangleMesh(MeshDesc, physics->getPhysicsInsertionCallback());
+	#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+		NewMesh = PxCreateTriangleMesh(Params, MeshDesc, physics->getPhysicsInsertionCallback());
+	#else
+		NewMesh = cooking.createTriangleMesh(MeshDesc, physics->getPhysicsInsertionCallback());
+	#endif
 //		NbAllocs = gDefaultAllocator->mTotalNbAllocs - NbAllocs;
 //		printf("NbAllocs: %d\n", NbAllocs);
 	}
-	else
-#endif
+#else
 	{
 //		printf("PhysX 3.3: cooking mesh: %d verts, %d faces\n", surface.mNbVerts, surface.mNbFaces);
 
@@ -2694,22 +2895,25 @@ static PxTriangleMesh* CreatePhysXMesh(PxPhysics* physics, PxCooking* cooking, c
 			//	printf("Done.\n");
 		}
 	}
+#endif
 
 //	printf("gDefaultAllocator->mCurrentMemory: %d\n", gDefaultAllocator->mCurrentMemory);
 //	printf("gDefaultAllocator->mNbAllocs: %d\n", gDefaultAllocator->mNbAllocs);
 //	gDefaultAllocator->mLog = false;
 
 #if PHYSX_SUPPORT_DEFORMABLE_MESHES
+	#if !PHYSX_SUPPORT_IMMEDIATE_COOKING
 	if(deformable)
 	{
-		PxCookingParams Params = cooking->getParams();
+		PxCookingParams Params = cooking.getParams();
 	#if PHYSX_SUPPORT_QUANTIZED_TREE_OPTION
 		Params.midphaseDesc.mBVH34Desc.quantized = SavedQ;
 	#endif
 		Params.meshPreprocessParams = SavedFlags;
-		cooking->setParams(Params);
+		cooking.setParams(Params);
 //		printf("Params.meshPreprocessParams: %d\n", Params.meshPreprocessParams);
 	}
+	#endif
 #endif
 
 	return NewMesh;
@@ -2717,7 +2921,7 @@ static PxTriangleMesh* CreatePhysXMesh(PxPhysics* physics, PxCooking* cooking, c
 
 PintMeshHandle SharedPhysX::CreateMeshObject(const PINT_MESH_DATA_CREATE& desc, PintMeshIndex* index)
 {
-	PxTriangleMesh* TriangleMesh = CreatePhysXMesh(desc.GetSurface(), desc.mDeformable);
+	PxTriangleMesh* TriangleMesh = CreatePhysXMesh(desc.GetSurface(), desc.mDeformable, desc.mDynamic);
 
 	const udword Index = mMeshObjects.AddObject(TriangleMesh);
 	if(index)
@@ -2735,9 +2939,9 @@ bool SharedPhysX::DeleteMeshObject(PintMeshHandle handle, const PintMeshIndex* i
 	return true;
 }
 
-PxTriangleMesh* SharedPhysX::CreatePhysXMesh(const PintSurfaceInterface& surface, bool deformable)
+PxTriangleMesh* SharedPhysX::CreatePhysXMesh(const PintSurfaceInterface& surface, bool deformable, bool dynamic)
 {
-	return ::CreatePhysXMesh(mPhysics, mCooking, surface, deformable);
+	return ::CreatePhysXMesh(mPhysics, mParams, GetCooking(), surface, deformable, dynamic);
 }
 
 /*PxTriangleMesh* SharedPhysX::CreateTriangleMesh(const SurfaceInterface& surface, PintShapeRenderer* renderer, bool deformable)
@@ -2772,7 +2976,9 @@ PxTriangleMesh* SharedPhysX::CreatePhysXMesh(const PintSurfaceInterface& surface
 PintHeightfieldHandle SharedPhysX::CreateHeightfieldObject(const PINT_HEIGHTFIELD_DATA_CREATE& desc, PintHeightfieldData& data, PintHeightfieldIndex* index)
 {
 	ASSERT(mPhysics);
+#if !PHYSX_SUPPORT_IMMEDIATE_COOKING
 	ASSERT(mCooking);
+#endif
 
 	// Questionable PhysX design here: "row" is along X !
 
@@ -2843,7 +3049,11 @@ PintHeightfieldHandle SharedPhysX::CreateHeightfieldObject(const PINT_HEIGHTFIEL
 	hfDesc.thickness		= 0.0f;
 	#endif
 
+	#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+	PxHeightField* HF = PxCreateHeightField(hfDesc, mPhysics->getPhysicsInsertionCallback());
+	#else
 	PxHeightField* HF = mCooking->createHeightField(hfDesc, mPhysics->getPhysicsInsertionCallback());
+	#endif
 
 	DELETEARRAY(samples);
 
@@ -2891,15 +3101,38 @@ PxMaterial* SharedPhysX::CreateMaterial(const PINT_MATERIAL_CREATE& desc)
 		PxMaterial* M = mMaterials[i];
 		if(		M->getRestitution()==desc.mRestitution
 			&&	M->getStaticFriction()==desc.mStaticFriction
-			&&	M->getDynamicFriction()==desc.mDynamicFriction)
+			&&	M->getDynamicFriction()==desc.mDynamicFriction
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+			&&	M->getDamping()==desc.mDamping
+			&&	M->getRestitution()==-desc.mStiffness	// ### awkward
+#endif
+			)
 		{
 			return M;
 		}
 	}
 
 	ASSERT(mPhysics);
-	PxMaterial* M = mPhysics->createMaterial(desc.mStaticFriction, desc.mDynamicFriction, desc.mRestitution);
+
+	float RestitutionOfStiffness = desc.mRestitution;
+
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+	const bool IsSoftcontact = desc.mStiffness!=0.0f || desc.mDamping!=0.0f;
+	if(IsSoftcontact)
+		RestitutionOfStiffness = -desc.mStiffness;	// ### awkward
+#endif
+
+	PxMaterial* M = mPhysics->createMaterial(desc.mStaticFriction, desc.mDynamicFriction, RestitutionOfStiffness);
 	ASSERT(M);
+
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+	if(IsSoftcontact)
+	{
+		const float DefaultDamping = M->getDamping();
+		M->setDamping(desc.mDamping);
+	}
+#endif
+
 	M->setFlag(PxMaterialFlag::eDISABLE_STRONG_FRICTION, mParams.mDisableStrongFriction);
 #if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
 	M->setFlag(PxMaterialFlag::eIMPROVED_PATCH_FRICTION, mParams.mImprovedPatchFriction);
@@ -3029,7 +3262,7 @@ PxShape* SharedPhysX::CreateCylinderShape(const PINT_SHAPE_CREATE* create, PxRig
 //	const InternalCustomConvex* custom1 = (const InternalCustomConvex*)geometry.callbacks;
 //PxCustomGeometryExt::Callbacks* cb = (PxCustomGeometryExt::Callbacks*)geometry.callbacks;
 
-PxCustomGeometryExt::CylinderCallbacks* CustomCylinder = (PxCustomGeometryExt::CylinderCallbacks*)geometry.callbacks;
+const CylinderCB* CustomCylinder = static_cast<const CylinderCB*>(geometry.callbacks);
 
 
 //	ASSERT(custom1->type==InternalCustomConvex::eCylinder);
@@ -3037,8 +3270,39 @@ PxCustomGeometryExt::CylinderCallbacks* CustomCylinder = (PxCustomGeometryExt::C
 
 //ASSERT(cb->getCustomType() == PxCustomGeometryExt::CylinderData::CUSTOM_TYPE);
 //const PxCustomGeometryExt::CylinderData* CustomCylinder = cb->get<PxCustomGeometryExt::CylinderData>();
+#if PHYSX_SUPPORT_CUSTOM_GEOMETRY_PUBLIC_MEMBERS
+	const float radius = CustomCylinder->radius;
+	const float height = CustomCylinder->height;
+#else
+	const float radius = CustomCylinder->getRadius();
+	const float height = CustomCylinder->getHeight();
+#endif
 
-	PxShape* S = reinterpret_cast<PxShape*>(mCylinderShapes.FindShape(CustomCylinder->radius, CustomCylinder->height, &material, create->mRenderer, ToPR(local_pose), collision_group));
+	PxShape* S = reinterpret_cast<PxShape*>(mCylinderShapes.FindShape(radius, height, &material, create->mRenderer, ToPR(local_pose), collision_group));
+	if(S)
+	{
+		//printf("Sharing shape\n");
+		actor->attachShape(*S);
+		PX_DELETE(CustomCylinder);
+		return S;
+	}
+
+	mCylinderCBs.AddPtr(CustomCylinder);
+
+	PxShape* NewShape = CreateSharedShape(*this, mPhysics, create, actor, geometry, material, local_pose, collision_group, mParams);
+
+	mCylinderShapes.RegisterShape(radius, height, NewShape, &material, create->mRenderer, ToPR(local_pose), collision_group);
+	return NewShape;
+}
+#endif
+
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+PxShape* SharedPhysX::CreateConvexCoreShape(const PINT_CYLINDER_CREATE* create, PxRigidActor* actor, const PxConvexCoreGeometry& geometry, const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group)
+{
+	if(!create->CanShare(mParams.mShareShapes))
+		return CreateNonSharedShape(*this, create, actor, geometry, material, local_pose, collision_group, mParams);
+
+	PxShape* S = reinterpret_cast<PxShape*>(mCylinderShapes.FindShape(create->mRadius, create->mHalfHeight, &material, create->mRenderer, ToPR(local_pose), collision_group));
 	if(S)
 	{
 		//printf("Sharing shape\n");
@@ -3048,7 +3312,7 @@ PxCustomGeometryExt::CylinderCallbacks* CustomCylinder = (PxCustomGeometryExt::C
 
 	PxShape* NewShape = CreateSharedShape(*this, mPhysics, create, actor, geometry, material, local_pose, collision_group, mParams);
 
-	mCylinderShapes.RegisterShape(CustomCylinder->radius, CustomCylinder->height, NewShape, &material, create->mRenderer, ToPR(local_pose), collision_group);
+	mCylinderShapes.RegisterShape(create->mRadius, create->mHalfHeight, NewShape, &material, create->mRenderer, ToPR(local_pose), collision_group);
 	return NewShape;
 }
 #endif
@@ -3176,24 +3440,34 @@ void SharedPhysX::ReportShape(const PINT_SHAPE_CREATE& create, udword index, voi
 	{
 		const PINT_CYLINDER_CREATE& CylinderCreate = static_cast<const PINT_CYLINDER_CREATE&>(create);
 
-//			const PxCustomGeometry CustomGeom = InternalCustomCylinder::getGeometry(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
-// ####
-// where is this released?
-//PxCustomGeometryExt::Callbacks* cb = PxCustomGeometryExt::createCylinderCallbacks(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
-//const PxCustomGeometry CustomGeom(*cb);
+	#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+		// For cylinders we now have the choice between "custom geometry" and "convex core geometry"
+		if(mParams.mUseConvexCoreCylinders)
+		{
+			const PxQuat q = PxShortestRotation(PxVec3(1.0f, 0.0f, 0.0f), PxVec3(0.0f, 1.0f, 0.0f));
+			LocalPose.q *= q;
 
-//PxCustomGeometryExt::CylinderCallbacks* cb = new PxCustomGeometryExt::CylinderCallbacks(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
-PxCustomGeometryExt::CylinderCallbacks* cb = new PxCustomGeometryExt::CylinderCallbacks(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
-const PxCustomGeometry CustomGeom(*cb);
+			const PxConvexCoreGeometry cylinderGeom(PxConvexCore::Cylinder(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius), 0.0f);
+			shape = CreateConvexCoreShape(&CylinderCreate, actor, cylinderGeom, *ShapeMaterial, LocalPose, group);
+		}
+		else
+	#endif
+		{
+			//const PxCustomGeometry CustomGeom = InternalCustomCylinder::getGeometry(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
+			//PxCustomGeometryExt::Callbacks* cb = PxCustomGeometryExt::createCylinderCallbacks(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
+			//const PxCustomGeometry CustomGeom(*cb);
 
-		shape = CreateCylinderShape(&create, actor, CustomGeom, *ShapeMaterial, LocalPose, group);
+			CylinderCB* cb = PX_NEW(CylinderCB)(CylinderCreate.mHalfHeight * 2.0f, CylinderCreate.mRadius, 1, 0.0f);
+			const PxCustomGeometry CustomGeom(*cb);
+
+			shape = CreateCylinderShape(&create, actor, CustomGeom, *ShapeMaterial, LocalPose, group);
+		}
 	}
 #endif
 	else if(create.mType==PINT_SHAPE_CONVEX)
 	{
 		const PINT_CONVEX_CREATE& ConvexCreate = static_cast<const PINT_CONVEX_CREATE&>(create);
 
-		ASSERT(mCooking);
 //			PxConvexMesh* ConvexMesh = CreateConvexMesh(ConvexCreate.mVerts, ConvexCreate.mNbVerts, PxConvexFlag::eCOMPUTE_CONVEX|PxConvexFlag::eINFLATE_CONVEX, create.mRenderer);
 //			PxConvexMesh* ConvexMesh = CreateConvexMesh(ConvexCreate.mVerts, ConvexCreate.mNbVerts, PxConvexFlag::eCOMPUTE_CONVEX, create.mRenderer);
 		PxConvexMesh* ConvexMesh = CreateConvexMesh(ConvexCreate.mVerts, ConvexCreate.mNbVerts, mParams.GetConvexFlags(), create.mRenderer, mParams.mShareMeshData);
@@ -3212,7 +3486,6 @@ const PxCustomGeometry CustomGeom(*cb);
 	{
 		const PINT_MESH_CREATE& MeshCreate = static_cast<const PINT_MESH_CREATE&>(create);
 
-		ASSERT(mCooking);
 		PxTriangleMesh* TriangleMesh = CreateTriangleMesh(MeshCreate.GetSurface(), create.mRenderer, MeshCreate.mDeformable, mParams.mShareMeshData, Params->mIsDynamic);
 		ASSERT(TriangleMesh);
 
@@ -3292,7 +3565,7 @@ PintAggregateHandle SharedPhysX::CreateAggregate(udword max_size, bool enable_se
 {
 	ASSERT(mPhysics);
 	// TODO: where are these released?
-	PxAggregate* Aggregate = mPhysics->createAggregate(max_size, enable_self_collision);
+	PxAggregate* Aggregate = mPhysics->createAggregate(PHYSX_CREATE_AGGREGATE_PARAMS);
 	return PintAggregateHandle(Aggregate);
 }
 
@@ -3302,13 +3575,13 @@ bool SharedPhysX::AddToAggregate(PintActorHandle object, PintAggregateHandle agg
 	if(!Actor)
 		return false;
 
-	PxAggregate* Aggregate = (PxAggregate*)aggregate;
+	PxAggregate* Aggregate = reinterpret_cast<PxAggregate*>(aggregate);
 	return Aggregate->addActor(*Actor);
 }
 
 bool SharedPhysX::AddAggregateToScene(PintAggregateHandle aggregate)
 {
-	PxAggregate* Aggregate = (PxAggregate*)aggregate;
+	PxAggregate* Aggregate = reinterpret_cast<PxAggregate*>(aggregate);
 	mScene->addAggregate(*Aggregate);
 
 	const udword NbActors = Aggregate->getNbActors();
@@ -3533,6 +3806,11 @@ PxQueryHitType::Enum SharedPhysX::preFilter(const PxFilterData& filterData, cons
 	return PxQueryHitType::eBLOCK;
 }
 
+PxQueryHitType::Enum SharedPhysX::postFilter(const PxFilterData& filterData, const PxQueryHit& hit, const PxShape* shape, const PxRigidActor* actor)
+{
+	return PxQueryHitType::eBLOCK;
+}
+
 PxQueryHitType::Enum SharedPhysX::postFilter(const PxFilterData& filterData, const PxQueryHit& hit)
 {
 	return PxQueryHitType::eBLOCK;
@@ -3541,7 +3819,8 @@ PxQueryHitType::Enum SharedPhysX::postFilter(const PxFilterData& filterData, con
 bool SharedPhysX::SetSQFlag(PintActorHandle actor, bool flag)
 {
 	if(!mInvisibles)
-		mInvisibles = new _hashset<PintActorHandle>;
+		mInvisibles = new PxHashSet<PintActorHandle>;
+		//mInvisibles = new Rock::CoalescedHashSet<PintActorHandle>;
 
 	if(flag)
 	{
@@ -3579,21 +3858,32 @@ static			bool	gVisualizeMBPRegions		= false;
 
 static void RenderShapeGeneric(PintRender& renderer, PxShape* shape, const PR& IcePose)
 {
+#if PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY
+	const PxGeometry& shapeGeom = shape->getGeometry();
+	const PxGeometryType::Enum geomType = shapeGeom.getType();
+#else
 	const PxGeometryType::Enum geomType = shape->getGeometryType();
+#endif
 	if(geomType==PxGeometryType::eSPHERE)
 	{
+#if PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY
+		const PxSphereGeometry& geometry = static_cast<const PxSphereGeometry&>(shapeGeom);
+#else
 		PxSphereGeometry geometry;
 		bool status = shape->getSphereGeometry(geometry);
 		ASSERT(status);
-
+#endif
 		renderer.DrawSphere(geometry.radius, IcePose);
 	}
 	else if(geomType==PxGeometryType::eBOX)
 	{
+#if PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY
+		const PxBoxGeometry& geometry = static_cast<const PxBoxGeometry&>(shapeGeom);
+#else
 		PxBoxGeometry geometry;
 		bool status = shape->getBoxGeometry(geometry);
 		ASSERT(status);
-
+#endif
 		renderer.DrawBox(ToPoint(geometry.halfExtents), IcePose);
 	}
 	else if(geomType==PxGeometryType::eCAPSULE)
@@ -3607,7 +3897,7 @@ static void RenderShapeGeneric(PintRender& renderer, PxShape* shape, const PR& I
 	else ASSERT(0);
 }
 
-static inline_ void RenderShape(PintRender& renderer, PxShape* shape, const PxTransform& shapePose)
+static inline_ void RenderShape(PintRender& renderer, PxShape* shape, PxGeometryType::Enum geomType, const PxTransform& shapePose)
 {
 	if(!renderer.SetCurrentShape(PintShapeHandle(shape)))
 		return;
@@ -3622,7 +3912,16 @@ static inline_ void RenderShape(PintRender& renderer, PxShape* shape, const PxTr
 	if(shape->userData)
 	{
 		PintShapeRenderer* shapeRenderer = reinterpret_cast<PintShapeRenderer*>(shape->userData);
-		if(shape->getGeometryType()!=PxGeometryType::eCAPSULE)	// ### VCALL
+		if(geomType==PxGeometryType::ePLANE)
+		{
+			// Special codepath to properly render the ground-box when an actual ground plane was used. Hacky. To revisit.
+			renderer.DrawShape(shapeRenderer, PR(Point(0.0f, gGroundOffset, 0.0f), Quat(Idt)));
+		}
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+		else if(geomType!=PxGeometryType::eCAPSULE && geomType!=PxGeometryType::eCONVEXCORE)
+#else
+		else if(geomType!=PxGeometryType::eCAPSULE)
+#endif
 		{
 //			shapeRenderer->Render(IcePose);
 			renderer.DrawShape(shapeRenderer, IcePose);
@@ -3637,6 +3936,36 @@ static inline_ void RenderShape(PintRender& renderer, PxShape* shape, const PxTr
 	}
 	// Reactivated for internal XPs
 	else RenderShapeGeneric(renderer, shape, IcePose);
+}
+
+// Version hardcoded for 6 planes and without out-clip-mask
+static PX_FORCE_INLINE bool testPlane(const PxVec3& d, const PxVec3& m, const Plane* p)
+{
+    const float NP = d.x*fabsf(p->n.x) + d.y*fabsf(p->n.y) + d.z*fabsf(p->n.z);
+    const float MP = m.x*p->n.x + m.y*p->n.y + m.z*p->n.z + p->d;
+    return NP < MP;
+}
+
+static PX_FORCE_INLINE bool planesAABBOverlap(const PxBounds3& a, const Plane* p)
+{
+	const PxVec3 m = a.getCenter();
+	const PxVec3 d = a.maximum - m;
+
+    // PT: TODO: could use SIMD for the first 4 planes
+    if(testPlane(d, m, p++))
+        return false;
+    if(testPlane(d, m, p++))
+        return false;
+    if(testPlane(d, m, p++))
+        return false;
+    if(testPlane(d, m, p++))
+        return false;
+    if(testPlane(d, m, p++))
+        return false;
+    if(testPlane(d, m, p++))
+        return false;
+
+	return true;
 }
 
 void SharedPhysX::Render(PintRender& renderer, PintRenderPass render_pass)
@@ -3703,13 +4032,14 @@ void SharedPhysX::Render(PintRender& renderer, PintRenderPass render_pass)
 #else
 						const PxBounds3 ActorBounds = rigidActor->getWorldBounds();
 #endif
-						udword OutClipMask;
-						if(!PlanesAABBOverlap((const AABB&)ActorBounds, FrustumPlanes, OutClipMask, (1<<6)-1))
+						//udword OutClipMask;
+						//if(!PlanesAABBOverlap((const AABB&)ActorBounds, FrustumPlanes, OutClipMask, (1<<6)-1))
+						if(!planesAABBOverlap(ActorBounds, FrustumPlanes))
 							continue;
 						nbVisibleActors++;
 					}
 
-					if(CurrentActor.mSingleShape)
+					if(CurrentActor.mShapeData)
 					{
 						// TODO: keep current poses in actor manager (for sleeping objects)
 #ifdef USE_ACTOR_MANAGER_CACHE
@@ -3717,7 +4047,7 @@ void SharedPhysX::Render(PintRender& renderer, PintRenderPass render_pass)
 #else
 						const PxTransform Pose = rigidActor->getGlobalPose();
 #endif
-						RenderShape(renderer, CurrentActor.mSingleShape, Pose);
+						RenderShape(renderer, CurrentActor.GetShape(), CurrentActor.GetShapeType(), Pose);
 					}
 					else
 					{
@@ -3743,7 +4073,12 @@ void SharedPhysX::Render(PintRender& renderer, PintRenderPass render_pass)
 #endif*/
 							const PxTransform Pose = ActorPose * shape->getLocalPose();
 
-							RenderShape(renderer, shape, Pose);
+#if PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY
+							const PxGeometryType::Enum geomType = shape->getGeometry().getType();	// ### VCALL
+#else
+							const PxGeometryType::Enum geomType = shape->getGeometryType();	// ### VCALL
+#endif
+							RenderShape(renderer, shape, geomType, Pose);
 						}
 					}
 				}
@@ -4019,57 +4354,8 @@ void SharedPhysX::RenderDebugData(PintRender& renderer)
 
 	const PxRenderBuffer& RenderBuffer = mScene->getRenderBuffer();
 //	const PxRenderBuffer& RenderBuffer = mScene->fillRenderBuffer();
-	udword NbLines = RenderBuffer.getNbLines();
-	const PxDebugLine* Lines = RenderBuffer.getLines();
 
-	if(0)
-	{
-		for(udword i=0;i<NbLines;i++)
-		{
-			Point LineColor;
-			LineColor.z = float(Lines[i].color0&0xff)/255.0f;
-			LineColor.y = float((Lines[i].color0>>8)&0xff)/255.0f;
-			LineColor.x = float((Lines[i].color0>>16)&0xff)/255.0f;
-			renderer.DrawLine(ToPoint(Lines[i].pos0), ToPoint(Lines[i].pos1), LineColor);
-		}
-	}
-	else
-	{
-		mDebugVizHelper.Reset();
-
-		Point CurrentColor(0.0f, 0.0f, 0.0f);
-		udword PrevColor = 0;
-
-		//printf("NbLines: %d\n", NbLines);
-
-		for(udword i=0;i<NbLines;i++)
-		{
-			const udword NextColor = Lines[i].color0;
-			if(NextColor!=PrevColor)
-			{
-				renderer.DrawLines(mDebugVizHelper.GetNbVertices()/2, mDebugVizHelper.GetVertices(), CurrentColor);
-				mDebugVizHelper.Reset();
-
-				PrevColor = NextColor;
-				CurrentColor.z = float(NextColor&0xff)/255.0f;
-				CurrentColor.y = float((NextColor>>8)&0xff)/255.0f;
-				CurrentColor.x = float((NextColor>>16)&0xff)/255.0f;
-			}
-
-			mDebugVizHelper.AddVertex(ToPoint(Lines[i].pos0));
-			mDebugVizHelper.AddVertex(ToPoint(Lines[i].pos1));
-		}
-		renderer.DrawLines(mDebugVizHelper.GetNbVertices()/2, mDebugVizHelper.GetVertices(), CurrentColor);
-		mDebugVizHelper.Reset();
-	}
-
-	udword NbTris = RenderBuffer.getNbTriangles();
-	const PxDebugTriangle* Triangles = RenderBuffer.getTriangles();
-	const Point TrisColor(1.0f, 1.0f, 1.0f);
-	for(udword i=0;i<NbTris;i++)
-	{
-		renderer.DrawTriangle(ToPoint(Triangles[i].pos0), ToPoint(Triangles[i].pos1), ToPoint(Triangles[i].pos2), TrisColor);
-	}
+	mDebugVizHelper.RenderDebugData(renderer, RenderBuffer);
 
 #if PHYSX_SUPPORT_PX_BROADPHASE_TYPE
 	if(gVisualizeMBPRegions && mParams.mBroadPhaseType == PxBroadPhaseType::eMBP)
@@ -4079,11 +4365,19 @@ void SharedPhysX::RenderDebugData(PintRender& renderer)
 		{
 			PxBroadPhaseRegionInfo Region;
 			mScene->getBroadPhaseRegions(&Region, 1, i);
+	#if PHYSX_SUPPORT_PX_BROADPHASE_PABP
+			if(Region.mActive)
+	#else
 			if(Region.active)
+	#endif
 			{
+	#if PHYSX_SUPPORT_PX_BROADPHASE_PABP
+				const Point m = ToPoint(Region.mRegion.mBounds.minimum);
+				const Point M = ToPoint(Region.mRegion.mBounds.maximum);
+	#else
 				const Point m = ToPoint(Region.region.bounds.minimum);
 				const Point M = ToPoint(Region.region.bounds.maximum);
-
+	#endif
 				AABB Bounds;
 				Bounds.SetMinMax(m, M);
 
@@ -4170,6 +4464,7 @@ enum PhysXGUIElement
 	//
 	PHYSX_GUI_ENABLE_SLEEPING,
 	PHYSX_GUI_ENABLE_SQ,
+	PHYSX_GUI_GROUND_PLANE,
 	PHYSX_GUI_ENABLE_CCD,
 #if PHYSX_SUPPORT_ANGULAR_CCD
 	PHYSX_GUI_ENABLE_ANGULAR_CCD,
@@ -4188,8 +4483,13 @@ enum PhysXGUIElement
 #if PHYSX_SUPPORT_TIGHT_CONVEX_BOUNDS
 	PHYSX_GUI_TIGHT_CONVEX_BOUNDS,
 #endif
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+	PHYSX_GUI_CONVEX_CORE_GEOMETRY,
+#endif
 	PHYSX_GUI_PCM,
+#if PHYSX_SUPPORT_ADAPTIVE_FORCE
 	PHYSX_GUI_ADAPTIVE_FORCE,
+#endif
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 	PHYSX_GUI_STABILIZATION,
 #endif
@@ -4208,20 +4508,29 @@ enum PhysXGUIElement
 	PHYSX_GUI_ENABLE_CONTACT_NOTIF,
 #endif
 	PHYSX_GUI_FLUSH_SIMULATION,
+	PHYSX_GUI_ENHANCED_DETERMINISM,
 #if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
 	PHYSX_GUI_IMPROVED_PATCH_FRICTION,
 #endif
 #if PHYSX_SUPPORT_FRICTION_EVERY_ITERATION
 	PHYSX_GUI_FRICTION_EVERY_ITERATION,
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+	PHYSX_GUI_EXTERNAL_FORCES_EVERY_ITERATION,
+#endif
 	PHYSX_GUI_DISABLE_STRONG_FRICTION,
+#if PHYSX_SUPPORT_POINT_FRICTION
 	PHYSX_GUI_ENABLE_ONE_DIR_FRICTION,
 	PHYSX_GUI_ENABLE_TWO_DIR_FRICTION,
+#endif
 	PHYSX_GUI_USE_PVD,
 	PHYSX_GUI_USE_FULL_PVD_CONNECTION,
 //	PHYSX_GUI_DRAW_MBP_REGIONS,
-#ifdef PHYSX_SUPPORT_GPU
+#if PHYSX_SUPPORT_GPU
 	PHYSX_GUI_USE_GPU,
+	#if PHYSX_SUPPORT_DIRECT_GPU
+	PHYSX_GUI_USE_DIRECT_GPU,
+	#endif
 #endif
 	//
 	PHYSX_GUI_NB_THREADS,
@@ -4229,6 +4538,9 @@ enum PhysXGUIElement
 	PHYSX_GUI_DYNAMIC_PRUNER,
 #if PHYSX_SUPPORT_PX_BROADPHASE_TYPE
 	PHYSX_GUI_BROAD_PHASE,
+#endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+	PHYSX_GUI_CPU_DISPATCHER,
 #endif
 	PHYSX_GUI_SCRATCH_BUFFER,
 	//
@@ -4249,9 +4561,13 @@ enum PhysXGUIElement
 	PHYSX_GUI_ENABLE_JOINT_32_COMPATIBILITY,
 	#endif
 #endif
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 	PHYSX_GUI_ENABLE_JOINT_PROJECTION,
+#endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 //	PHYSX_GUI_ENABLE_JOINT_CONTACT_DISTANCE,
 	PHYSX_GUI_LIMITS_CONTACT_DISTANCE,
+#endif
 #if PHYSX_SUPPORT_ARTICULATIONS || PHYSX_SUPPORT_RCA
 	PHYSX_GUI_DISABLE_ARTICULATIONS,
 #endif
@@ -4299,14 +4615,22 @@ EditableParams::EditableParams() :
 	mScratchSize				(0),
 #endif
 #if PHYSX_SUPPORT_PX_BROADPHASE_TYPE
-	#if PHYSX_SUPPORT_PX_BROADPHASE_ABP
-	mBroadPhaseType				(PxBroadPhaseType::eABP),
+	#if PHYSX_SUPPORT_PX_BROADPHASE_PABP
+		mBroadPhaseType			(PxBroadPhaseType::ePABP),
 	#else
-	mBroadPhaseType				(PxBroadPhaseType::eSAP),
+		#if PHYSX_SUPPORT_PX_BROADPHASE_ABP
+		mBroadPhaseType			(PxBroadPhaseType::eABP),
+		#else
+		mBroadPhaseType			(PxBroadPhaseType::eSAP),
+		#endif
 	#endif
 	mMBPSubdivLevel				(4),
 	mMBPRange					(1000.0f),
 #endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+	mCPUDispatcherMode			(PxDefaultCpuDispatcherWaitForWorkMode::eWAIT_FOR_WORK),
+#endif
+	mGroundPlane				(true),
 	mEnableCCD					(false),
 #if PHYSX_SUPPORT_ANGULAR_CCD
 	mEnableAngularCCD			(false),
@@ -4320,6 +4644,9 @@ EditableParams::EditableParams() :
 #if PHYSX_SUPPORT_TIGHT_CONVEX_BOUNDS
 	mUseTightConvexBounds		(true),
 #endif
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+	mUseConvexCoreCylinders		(false),
+#endif
 	mPCM						(true),
 #ifdef PHYSX_SUPPORT_SSE_FLAG
 	mEnableSSE					(true),
@@ -4330,14 +4657,18 @@ EditableParams::EditableParams() :
 	mEnableContactNotif			(false),
 #endif
 	mFlushSimulation			(false),
+	mEnhancedDeterminism		(false),
 #ifdef PINT_SUPPORT_PVD	// Defined in project's properties
 	mUsePVD						(true),
 #else
 	mUsePVD						(false),
 #endif
 	mUseFullPvdConnection		(true),
-#ifdef PHYSX_SUPPORT_GPU
+#if PHYSX_SUPPORT_GPU
 	mUseGPU						(false),
+	#if PHYSX_SUPPORT_DIRECT_GPU
+	mUseDirectGPU				(false),
+	#endif
 #endif
 	//mGlobalBoxSize			(10000.0f),
 	//mContactOffset			(0.002f),
@@ -4346,13 +4677,22 @@ EditableParams::EditableParams() :
 #if PHYSX_SUPPORT_CONTACT_NOTIFICATIONS
 	mContactNotifThreshold		(0.0f),
 #endif
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+	mSDFSpacing					(0.05f),
+#endif
 #if PHYSX_SUPPORT_SUBSTEPS
 	mNbSubsteps					(1),
 #endif
 	// Dynamics
+	mSolverBatchSize			(128),
 	mMaxBiasCoeff				(-1.0f),
 	mDefaultStaticFriction		(0.5f),
 	mDefaultDynamicFriction		(0.5f),
+	mDefaultRestitution			(0.0f),
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+	mDefaultContactStiffness	(0.0f),
+	mDefaultContactDamping		(0.0f),
+#endif
 	mFrictionOffsetThreshold	(0.04f),
 #if PHYSX_SUPPORT_TORSION_FRICTION
 	mTorsionalPatchRadius		(0.0f),
@@ -4365,10 +4705,17 @@ EditableParams::EditableParams() :
 #if PHYSX_SUPPORT_FRICTION_EVERY_ITERATION
 	mFrictionEveryIteration		(false),
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+	mExternalForcesEveryIteration(false),
+#endif
 	mDisableStrongFriction		(false),
+#if PHYSX_SUPPORT_POINT_FRICTION
 	mEnableOneDirFriction		(false),
 	mEnableTwoDirFriction		(false),
+#endif
+#if PHYSX_SUPPORT_ADAPTIVE_FORCE
 	mAdaptiveForce				(false),
+#endif
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 	mStabilization				(true),
 #endif
@@ -4389,7 +4736,8 @@ EditableParams::EditableParams() :
 #if PHYSX_SUPPORT_MAX_DEPEN_VELOCITY
 	mMaxDepenVelocity			(3.0f),
 #endif
-	mSleepThreshold				(0.05f),	// 0.05		0.01 / 0.02
+	// With 0.05 the sphere stops on the HF in unrealistic positions. Let's decrease this a bit.
+	mSleepThreshold				(0.04f),	// 0.05		0.01 / 0.02
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 	mStabilizationThreshold		(0.0025f),	// 0.0025	0.001
 #endif
@@ -4404,9 +4752,13 @@ EditableParams::EditableParams() :
 	mSQPreciseSweeps			(false),
 	mSQBothSides				(false),
 	// Joints
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 	mEnableJointProjection		(false),
+#endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 //	mEnableJointContactDistance	(false),
-	mUseD6Joint					(false),
+#endif
+	mUseD6Joints				(false),
 #if PHYSX_SUPPORT_DISABLE_PREPROCESSING
 	mDisablePreprocessing		(false),
 #endif
@@ -4425,7 +4777,9 @@ EditableParams::EditableParams() :
 #ifdef PHYSX_SUPPORT_LINEAR_COEFF
 	mLinearCoeff				(0.0f),
 #endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 	mLimitsContactDistance		(0),
+#endif
 	// Articulations
 #if PHYSX_SUPPORT_ARTICULATIONS || PHYSX_SUPPORT_RCA
 	mDisableArticulations		(false),
@@ -4483,6 +4837,10 @@ EditableParams::EditableParams() :
 #if PHYSX_SUPPORT_VEHICLE_SWEEP_INFLATION
 	mSweepInflation				(0.01f),
 #endif
+#if PHYSX_SUPPORT_GPU
+	mNbGpuPartitions			(8),
+	mGpuBuffersSizeMultiplier	(2),
+#endif
 #if PHYSX_SUPPORT_FLUIDS
 	// Fluids
 	mFluidFriction				(0.05f),
@@ -4517,6 +4875,8 @@ const EditableParams& PhysX3::GetEditableParams()
 
 #define MAX_NB_DEBUG_VIZ_PARAMS	32
 
+namespace
+{
 	struct PhysXUI : public Allocateable
 	{
 						PhysXUI(UICallback& callback, udword nb_debug_viz_params, bool* debug_viz_params, const char** debug_viz_names);
@@ -4532,7 +4892,9 @@ const EditableParams& PhysX3::GetEditableParams()
 		ComboBoxPtr		mComboBox_NbThreads;
 		ComboBoxPtr		mComboBox_StaticPruner;
 		ComboBoxPtr		mComboBox_DynamicPruner;
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 		ComboBoxPtr		mComboBox_LimitsContactDistance;
+#endif
 #if PHYSX_SUPPORT_SCRATCH_BUFFER
 		ComboBoxPtr		mComboBox_ScratchSize;
 #endif
@@ -4540,6 +4902,9 @@ const EditableParams& PhysX3::GetEditableParams()
 		ComboBoxPtr		mComboBox_BroadPhase;
 		EditBoxPtr		mEditBox_MBPSubdivLevel;
 		EditBoxPtr		mEditBox_MBPRange;
+#endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+		ComboBoxPtr		mComboBox_CPUDispatcher;
 #endif
 #if PHYSX_SUPPORT_PX_MESH_MIDPHASE
 		ComboBoxPtr		mComboBox_MidPhase;
@@ -4585,10 +4950,16 @@ const EditableParams& PhysX3::GetEditableParams()
 		EditBoxPtr		mEditBox_MaxDepenVelocity;
 #endif
 		//EditBoxPtr	mEditBox_GlobalBoxSize;
+		EditBoxPtr		mEditBox_DefaultRestitution;
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+		EditBoxPtr		mEditBox_DefaultContactStiffness;
+		EditBoxPtr		mEditBox_DefaultContactDamping;
+#endif
 		EditBoxPtr		mEditBox_DefaultStaticFriction;
 		EditBoxPtr		mEditBox_DefaultDynamicFriction;
 		EditBoxPtr		mEditBox_FrictionOffsetThreshold;
 		EditBoxPtr		mEditBox_MaxBiasCoeff;
+		EditBoxPtr		mEditBox_SolverBatchSize;
 #if PHYSX_SUPPORT_TORSION_FRICTION
 		EditBoxPtr		mEditBox_TorsionalPatchRadius;
 		EditBoxPtr		mEditBox_MinTorsionalPatchRadius;
@@ -4597,6 +4968,9 @@ const EditableParams& PhysX3::GetEditableParams()
 		EditBoxPtr		mEditBox_RestOffset;
 #if PHYSX_SUPPORT_CONTACT_NOTIFICATIONS
 		EditBoxPtr		mEditBox_ContactNotifThreshold;
+#endif
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+		EditBoxPtr		mEditBox_SDF_Spacing;
 #endif
 #if PHYSX_SUPPORT_SUBSTEPS
 		EditBoxPtr		mEditBox_NbSubsteps;
@@ -4619,6 +4993,9 @@ const EditableParams& PhysX3::GetEditableParams()
 #if PHYSX_SUPPORT_FRICTION_EVERY_ITERATION
 		CheckBoxPtr		mCheckBox_FrictionEveryIteration;
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+		CheckBoxPtr		mCheckBox_ExternalForcesEveryIteration;
+#endif
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 		CheckBoxPtr		mCheckBox_Stabilization;
 #endif
@@ -4628,6 +5005,7 @@ const EditableParams& PhysX3::GetEditableParams()
 #if PHYSX_SUPPORT_GYROSCOPIC_FORCES
 		CheckBoxPtr		mCheckBox_Gyro;
 #endif
+		CheckBoxPtr		mCheckBox_GroundPlane;
 		CheckBoxPtr		mCheckBox_CCD;
 #if PHYSX_SUPPORT_ANGULAR_CCD
 		CheckBoxPtr		mCheckBox_AngularCCD;
@@ -4636,6 +5014,7 @@ const EditableParams& PhysX3::GetEditableParams()
 		CheckBoxPtr		mCheckBox_RaycastCCDStatic;
 		CheckBoxPtr		mCheckBox_RaycastCCDDynamic;
 #endif
+		CheckBoxPtr		mCheckBox_UseD6Joints;
 		CheckBoxPtr		mCheckBox_Sleeping;
 		CheckBoxPtr		mCheckBox_PVD;
 		CheckBoxPtr		mCheckBox_FullPVD;
@@ -4661,6 +5040,10 @@ const EditableParams& PhysX3::GetEditableParams()
 #if PHYSX_SUPPORT_VEHICLE_SWEEP_INFLATION
 		EditBoxPtr		mEditBox_SweepInflation;
 #endif
+#if PHYSX_SUPPORT_GPU
+		EditBoxPtr		mEditBox_NbGpuPartitions;
+		EditBoxPtr		mEditBox_GpuBuffersSizeMultiplier;
+#endif
 #if PHYSX_SUPPORT_FLUIDS
 		EditBoxPtr		mEditBox_FluidFriction;
 		EditBoxPtr		mEditBox_FluidDamping;
@@ -4679,6 +5062,7 @@ const EditableParams& PhysX3::GetEditableParams()
 		EditBoxPtr		mEditBox_DebugVizScale;
 		IceCheckBox*	mCheckBox_DebugVis[MAX_NB_DEBUG_VIZ_PARAMS];
 	};
+}
 
 PhysXUI::PhysXUI(UICallback& callback, udword nb_debug_viz_params, bool* debug_viz_params, const char** debug_viz_names) :
 	mCallback			(callback),
@@ -4737,11 +5121,13 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 		gParams.mDynamicPruner = PxPruningStructureType::Enum(Index);
 	}
 
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 	if(gPhysXUI->mComboBox_LimitsContactDistance)
 	{
 		const udword Index = gPhysXUI->mComboBox_LimitsContactDistance->GetSelectedIndex();
 		gParams.mLimitsContactDistance = Index;
 	}
+#endif
 
 #if PHYSX_SUPPORT_SCRATCH_BUFFER
 	if(gPhysXUI->mComboBox_ScratchSize)
@@ -4756,6 +5142,14 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 	{
 		const udword Index = gPhysXUI->mComboBox_BroadPhase->GetSelectedIndex();
 		gParams.mBroadPhaseType = PxBroadPhaseType::Enum(Index);
+	}
+#endif
+
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+	if(gPhysXUI->mComboBox_CPUDispatcher)
+	{
+		const udword Index = gPhysXUI->mComboBox_CPUDispatcher->GetSelectedIndex();
+		gParams.mCPUDispatcherMode = PxDefaultCpuDispatcherWaitForWorkMode::Enum(Index);
 	}
 #endif
 
@@ -4821,7 +5215,13 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 #if PHYSX_SUPPORT_MAX_DEPEN_VELOCITY
 	Common_GetFromEditBox(gParams.mMaxDepenVelocity, gPhysXUI->mEditBox_MaxDepenVelocity, 0.0f, FLT_MAX);
 #endif
+	Common_GetFromEditBox(gParams.mSolverBatchSize, gPhysXUI->mEditBox_SolverBatchSize);
 	Common_GetFromEditBox(gParams.mMaxBiasCoeff, gPhysXUI->mEditBox_MaxBiasCoeff, -FLT_MAX, FLT_MAX);
+	Common_GetFromEditBox(gParams.mDefaultRestitution, gPhysXUI->mEditBox_DefaultRestitution, -FLT_MAX, FLT_MAX);
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+	Common_GetFromEditBox(gParams.mDefaultContactStiffness, gPhysXUI->mEditBox_DefaultContactStiffness, -FLT_MAX, FLT_MAX);
+	Common_GetFromEditBox(gParams.mDefaultContactDamping, gPhysXUI->mEditBox_DefaultContactDamping, -FLT_MAX, FLT_MAX);
+#endif
 	Common_GetFromEditBox(gParams.mDefaultStaticFriction, gPhysXUI->mEditBox_DefaultStaticFriction, 0.0f, FLT_MAX);
 	Common_GetFromEditBox(gParams.mDefaultDynamicFriction, gPhysXUI->mEditBox_DefaultDynamicFriction, 0.0f, FLT_MAX);
 	Common_GetFromEditBox(gParams.mFrictionOffsetThreshold, gPhysXUI->mEditBox_FrictionOffsetThreshold, 0.0f, FLT_MAX);
@@ -4833,6 +5233,9 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 	Common_GetFromEditBox(gParams.mRestOffset, gPhysXUI->mEditBox_RestOffset, -FLT_MAX, FLT_MAX);
 #if PHYSX_SUPPORT_CONTACT_NOTIFICATIONS
 	Common_GetFromEditBox(gParams.mContactNotifThreshold, gPhysXUI->mEditBox_ContactNotifThreshold, 0.0f, FLT_MAX);
+#endif
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+	Common_GetFromEditBox(gParams.mSDFSpacing, gPhysXUI->mEditBox_SDF_Spacing, 0.0f, FLT_MAX);
 #endif
 #if PHYSX_SUPPORT_SUBSTEPS
 	Common_GetFromEditBox(gParams.mNbSubsteps, gPhysXUI->mEditBox_NbSubsteps);
@@ -4858,6 +5261,10 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 	if(gPhysXUI->mCheckBox_FrictionEveryIteration)
 		gParams.mFrictionEveryIteration = gPhysXUI->mCheckBox_FrictionEveryIteration->IsChecked();
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+	if(gPhysXUI->mCheckBox_ExternalForcesEveryIteration)
+		gParams.mExternalForcesEveryIteration = gPhysXUI->mCheckBox_ExternalForcesEveryIteration->IsChecked();
+#endif
 #if PHYSX_SUPPORT_TGS
 	if(gPhysXUI->mCheckBox_TGS)
 		gParams.mTGS = gPhysXUI->mCheckBox_TGS->IsChecked();
@@ -4872,6 +5279,8 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 #endif
 	if(gPhysXUI->mCheckBox_Sleeping)
 		gParams.mEnableSleeping = gPhysXUI->mCheckBox_Sleeping->IsChecked();
+	if(gPhysXUI->mCheckBox_GroundPlane)
+		gParams.mGroundPlane = gPhysXUI->mCheckBox_GroundPlane->IsChecked();
 	if(gPhysXUI->mCheckBox_CCD)
 		gParams.mEnableCCD = gPhysXUI->mCheckBox_CCD->IsChecked();
 #if PHYSX_SUPPORT_ANGULAR_CCD
@@ -4884,12 +5293,19 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 	if(gPhysXUI->mCheckBox_RaycastCCDDynamic)
 		gParams.mEnableRaycastCCDDynamic = gPhysXUI->mCheckBox_RaycastCCDDynamic->IsChecked();
 #endif
+	if(gPhysXUI->mCheckBox_UseD6Joints)
+		gParams.mUseD6Joints = gPhysXUI->mCheckBox_UseD6Joints->IsChecked();
 
 #if PHYSX_SUPPORT_STEER_FILTER
 	Common_GetFromEditBox(gParams.mSteerFilter, gPhysXUI->mEditBox_SteerFilter, 0.0f, FLT_MAX);
 #endif
 #if PHYSX_SUPPORT_VEHICLE_SWEEP_INFLATION
 	Common_GetFromEditBox(gParams.mSweepInflation, gPhysXUI->mEditBox_SweepInflation, 0.0f, FLT_MAX);
+#endif
+
+#if PHYSX_SUPPORT_GPU
+	Common_GetFromEditBox(gParams.mNbGpuPartitions, gPhysXUI->mEditBox_NbGpuPartitions);
+	Common_GetFromEditBox(gParams.mGpuBuffersSizeMultiplier, gPhysXUI->mEditBox_GpuBuffersSizeMultiplier);
 #endif
 
 #if PHYSX_SUPPORT_FLUIDS
@@ -5021,7 +5437,26 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 	}
 }
 
+void PhysX3::GetOptionsFromOverride(PintOverride* overrideParams)
+{
+	if(overrideParams)
+	{
+		if(overrideParams->mNbIter!=INVALID_ID)
+			gParams.mSolverIterationCountPos = overrideParams->mNbIter;
+
+		if(overrideParams->mSleeping!=INVALID_ID)
+			gParams.mEnableSleeping = overrideParams->mSleeping!=0;
+
+#if PHYSX_SUPPORT_GPU
+		if(overrideParams->mUseGPU!=INVALID_ID)
+			gParams.mUseGPU = overrideParams->mUseGPU!=0;
+#endif
+	}
+}
+
 #if PHYSX_SUPPORT_PX_BROADPHASE_TYPE
+namespace
+{
 	// ### would be easier to use a callback here
 	class BPComboBox : public IceComboBox
 	{
@@ -5042,6 +5477,7 @@ void PhysX3::GetOptionsFromGUI(const char* test_name)
 			}
 		}
 	};
+}
 #endif
 
 static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* user_data)
@@ -5059,7 +5495,7 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 			break;
 #endif
 		case PHYSX_GUI_USE_D6_JOINT:
-			gParams.mUseD6Joint = checked;
+			gParams.mUseD6Joints = checked;
 			break;
 #if PHYSX_SUPPORT_DISABLE_PREPROCESSING
 		case PHYSX_GUI_DISABLE_PREPROCESSING:
@@ -5074,6 +5510,7 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 			break;
 	#endif
 #endif
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 		case PHYSX_GUI_ENABLE_JOINT_PROJECTION:
 			gParams.mEnableJointProjection = checked;
 			if(gPhysXUI->mEditBox_ProjectionLinearTolerance)
@@ -5081,11 +5518,12 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 			if(gPhysXUI->mEditBox_ProjectionAngularTolerance)
 				gPhysXUI->mEditBox_ProjectionAngularTolerance->SetEnabled(checked);
 			break;
-
+#endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 /*		case PHYSX_GUI_ENABLE_JOINT_CONTACT_DISTANCE:
 			gParams.mEnableJointContactDistance = checked;
 			break;*/
-
+#endif
 		case PHYSX_GUI_TEST:
 			gTest = checked;
 			break;
@@ -5111,6 +5549,9 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 				gPhysXUI->mComboBox_StaticPruner->SetEnabled(checked);
 			if(gPhysXUI->mComboBox_DynamicPruner)
 				gPhysXUI->mComboBox_DynamicPruner->SetEnabled(checked);
+			break;
+		case PHYSX_GUI_GROUND_PLANE:
+			gParams.mGroundPlane = checked;
 			break;
 		case PHYSX_GUI_ENABLE_CCD:
 			gParams.mEnableCCD = checked;
@@ -5154,12 +5595,19 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 			gParams.mUseTightConvexBounds = checked;
 			break;
 #endif
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+		case PHYSX_GUI_CONVEX_CORE_GEOMETRY:
+			gParams.mUseConvexCoreCylinders = checked;
+			break;
+#endif
 		case PHYSX_GUI_PCM:
 			gParams.mPCM = checked;
 			break;
+#if PHYSX_SUPPORT_ADAPTIVE_FORCE
 		case PHYSX_GUI_ADAPTIVE_FORCE:
 			gParams.mAdaptiveForce = checked;
 			break;
+#endif
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 		case PHYSX_GUI_STABILIZATION:
 			gParams.mStabilization = checked;
@@ -5168,6 +5616,10 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 #if PHYSX_SUPPORT_TGS
 		case PHYSX_GUI_TGS:
 			gParams.mTGS = checked;
+	#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+			if(gPhysXUI->mCheckBox_ExternalForcesEveryIteration)
+				gPhysXUI->mCheckBox_ExternalForcesEveryIteration->SetEnabled(checked);
+	#endif
 			break;
 #endif
 #if PHYSX_SUPPORT_GYROSCOPIC_FORCES
@@ -5194,6 +5646,9 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 		case PHYSX_GUI_FLUSH_SIMULATION:
 			gParams.mFlushSimulation = checked;
 			break;
+		case PHYSX_GUI_ENHANCED_DETERMINISM:
+			gParams.mEnhancedDeterminism = checked;
+			break;
 #if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
 		case PHYSX_GUI_IMPROVED_PATCH_FRICTION:
 			gParams.mImprovedPatchFriction = checked;
@@ -5204,15 +5659,22 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 			gParams.mFrictionEveryIteration = checked;
 			break;
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+		case PHYSX_GUI_EXTERNAL_FORCES_EVERY_ITERATION:
+			gParams.mExternalForcesEveryIteration = checked;
+			break;
+#endif
 		case PHYSX_GUI_DISABLE_STRONG_FRICTION:
 			gParams.mDisableStrongFriction = checked;
 			break;
+#if PHYSX_SUPPORT_POINT_FRICTION
 		case PHYSX_GUI_ENABLE_ONE_DIR_FRICTION:
 			gParams.mEnableOneDirFriction = checked;
 			break;
 		case PHYSX_GUI_ENABLE_TWO_DIR_FRICTION:
 			gParams.mEnableTwoDirFriction = checked;
 			break;
+#endif
 		case PHYSX_GUI_USE_PVD:
 			gParams.mUsePVD = checked;
 			if(gPhysXUI->mCheckBox_FullPVD)
@@ -5221,10 +5683,15 @@ static void gCheckBoxCallback(const IceCheckBox& check_box, bool checked, void* 
 		case PHYSX_GUI_USE_FULL_PVD_CONNECTION:
 			gParams.mUseFullPvdConnection = checked;
 			break;
-#ifdef PHYSX_SUPPORT_GPU
+#if PHYSX_SUPPORT_GPU
 		case PHYSX_GUI_USE_GPU:
 			gParams.mUseGPU = checked;
 			break;
+	#if PHYSX_SUPPORT_DIRECT_GPU
+		case PHYSX_GUI_USE_DIRECT_GPU:
+			gParams.mUseDirectGPU = checked;
+			break;
+	#endif
 #endif
 //		case PHYSX_GUI_DRAW_MBP_REGIONS:
 //			gVisualizeMBPRegions = checked;
@@ -5307,7 +5774,7 @@ static udword GetNumberOfLogicalThreads()
 #if (_WIN32_WINNT >= 0x0601)
 	udword groups = GetActiveProcessorGroupCount();
 	udword totalProcessors = 0;
-	for(WORD i=0; i<groups; i++)
+	for(uword i=0; i<groups; i++)
 		totalProcessors += udword(GetActiveProcessorCount(i));
 	return totalProcessors;
 #else
@@ -5329,6 +5796,8 @@ static IceEditBox* CreateEditBox(PintGUIHelper& helper, IceWindow* parent, sdwor
 
 	return EB;
 }
+
+static const char*	gTooltip_d6 = "Use generic D6 joints instead of specific joints. D6 joints are the only ones that are GPU-accelerated.";
 
 IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICallback& callback)
 {
@@ -5357,7 +5826,7 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 	const sdword YStart = 4;
 	sdword y = YStart;
 
-	const sdword OffsetX = 90;
+	const sdword OffsetX = 110;
 	const sdword LabelOffsetY = 2;
 
 	const sdword EditBoxWidth = 60;
@@ -5367,15 +5836,16 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 	enum TabIndex
 	{
 		TAB_MAIN,
+		//TAB_COLLISION,
 		TAB_DYNAMICS,
 		TAB_JOINTS,
 		TAB_SCENE_QUERIES,
 		TAB_COOKING,
 		TAB_VEHICLES,
-#if PHYSX_SUPPORT_FLUIDS
-		TAB_FLUIDS,
+#if PHYSX_SUPPORT_GPU
+		TAB_GPU,
 #endif
-		TAB_DEBUG_VIZ,
+		TAB_DEBUG,
 		TAB_COUNT,
 	};
 	IceWindow* Tabs[TAB_COUNT];
@@ -5407,15 +5877,16 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			Tabs[i] = Tab;
 		}
 		TabControl->Add(Tabs[TAB_MAIN], "Main");
+		//TabControl->Add(Tabs[TAB_COLLISION], "Collision");
 		TabControl->Add(Tabs[TAB_DYNAMICS], "Dynamics");
 		TabControl->Add(Tabs[TAB_JOINTS], "Joints");
 		TabControl->Add(Tabs[TAB_SCENE_QUERIES], "Scene queries");
 		TabControl->Add(Tabs[TAB_COOKING], "Cooking");
 		TabControl->Add(Tabs[TAB_VEHICLES], "Vehicles");
-#if PHYSX_SUPPORT_FLUIDS
-		TabControl->Add(Tabs[TAB_FLUIDS], "Fluids");
+#if PHYSX_SUPPORT_GPU
+		TabControl->Add(Tabs[TAB_GPU], "GPU");
 #endif
-		TabControl->Add(Tabs[TAB_DEBUG_VIZ], "Debug vis.");
+		TabControl->Add(Tabs[TAB_DEBUG], "Debug");
 
 		// TAB_MAIN
 		{
@@ -5426,6 +5897,7 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 
 			gPhysXUI->mComboBox_NbThreads = CreateComboBox<IceComboBox>(TabWindow, PHYSX_GUI_NB_THREADS, 4+OffsetX, y, 150, 20, "Num threads", gPhysXUI->mPhysXGUI, null);
 			gPhysXUI->mComboBox_NbThreads->Add("Single threaded");
+			gPhysXUI->mComboBox_NbThreads->Add("1 main + 1 worker thread");
 			gPhysXUI->mComboBox_NbThreads->Add("1 main + 2 worker threads");
 			gPhysXUI->mComboBox_NbThreads->Add("1 main + 3 worker threads");
 			gPhysXUI->mComboBox_NbThreads->Add("1 main + 4 worker threads");
@@ -5457,12 +5929,31 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 	#if PHYSX_SUPPORT_PX_BROADPHASE_ABP
 			gPhysXUI->mComboBox_BroadPhase->Add("eABP");
 	#endif
+	#if PHYSX_SUPPORT_PX_BROADPHASE_PABP
+			gPhysXUI->mComboBox_BroadPhase->Add("ePABP");
+	#endif
 			gPhysXUI->mComboBox_BroadPhase->Select(gParams.mBroadPhaseType);
 			y += YStep;
 #endif
-			y += YStep;
 
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+			helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, 110, 20, "CPU dispatcher mode:", gPhysXUI->mPhysXGUI);
+			gPhysXUI->mComboBox_CPUDispatcher = CreateComboBox<IceComboBox>(TabWindow, PHYSX_GUI_CPU_DISPATCHER, 4+OffsetX, y, 150, 20, "CPU dispatcher:", gPhysXUI->mPhysXGUI, null);
+			gPhysXUI->mComboBox_CPUDispatcher->Add("eWAIT_FOR_WORK");
+			gPhysXUI->mComboBox_CPUDispatcher->Add("eYIELD_THREAD");
+			gPhysXUI->mComboBox_CPUDispatcher->Add("eYIELD_PROCESSOR");
+			gPhysXUI->mComboBox_CPUDispatcher->Select(gParams.mCPUDispatcherMode);
+			y += YStep;
+#endif
+//			y += YStep;
+
+			const udword x2 = 200;
 			{
+				y += 8;
+
+				gPhysXUI->mCheckBox_GroundPlane = helper.CreateCheckBox(TabWindow, PHYSX_GUI_GROUND_PLANE, 4, y, CheckBoxWidth, 20, "Ground plane instead of box", gPhysXUI->mPhysXGUI, gParams.mGroundPlane, gCheckBoxCallback);
+				y += YStepCB;
+
 				gPhysXUI->mCheckBox_CCD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENABLE_CCD, 4, y, CheckBoxWidth, 20, "Enable CCD", gPhysXUI->mPhysXGUI, gParams.mEnableCCD, gCheckBoxCallback);
 				y += YStepCB;
 
@@ -5489,6 +5980,10 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			helper.CreateCheckBox(TabWindow, PHYSX_GUI_TIGHT_CONVEX_BOUNDS, 4, y, CheckBoxWidth, 20, "Tight convex bounds", gPhysXUI->mPhysXGUI, gParams.mUseTightConvexBounds, gCheckBoxCallback);
 			y += YStepCB;
 #endif
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+			helper.CreateCheckBox(TabWindow, PHYSX_GUI_CONVEX_CORE_GEOMETRY, 4, y, CheckBoxWidth, 20, "Use convex core cylinders", gPhysXUI->mPhysXGUI, gParams.mUseConvexCoreCylinders, gCheckBoxCallback);
+			y += YStepCB;
+#endif
 			helper.CreateCheckBox(TabWindow, PHYSX_GUI_PCM, 4, y, CheckBoxWidth, 20, "Enable PCM", gPhysXUI->mPhysXGUI, gParams.mPCM, gCheckBoxCallback);
 			y += YStepCB;
 
@@ -5510,28 +6005,12 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			helper.CreateCheckBox(TabWindow, PHYSX_GUI_FLUSH_SIMULATION, 4, y, CheckBoxWidth, 20, "Flush simulation buffers", gPhysXUI->mPhysXGUI, gParams.mFlushSimulation, gCheckBoxCallback);
 			y += YStepCB;
 
-			gPhysXUI->mCheckBox_PVD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_PVD, 4, y, CheckBoxWidth, 20, "Use PVD", gPhysXUI->mPhysXGUI, gParams.mUsePVD, gCheckBoxCallback);
+			helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENHANCED_DETERMINISM, 4, y, CheckBoxWidth, 20, "Enhanced determinism", gPhysXUI->mPhysXGUI, gParams.mEnhancedDeterminism, gCheckBoxCallback);
 			y += YStepCB;
 
-			gPhysXUI->mCheckBox_FullPVD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_FULL_PVD_CONNECTION, 4, y, CheckBoxWidth, 20, "Full connection", gPhysXUI->mPhysXGUI, gParams.mUseFullPvdConnection, gCheckBoxCallback);
-#ifdef PINT_SUPPORT_PVD	// Defined in project's properties
-//			gPhysXUI->mCheckBox_FullPVD->SetEnabled(gUsePVD);
-#else
-			gPhysXUI->mCheckBox_PVD->SetEnabled(false);
-			gPhysXUI->mCheckBox_FullPVD->SetEnabled(false);
-#endif
-			y += YStepCB;
-
-#ifdef PHYSX_SUPPORT_GPU
-			helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_GPU, 4, y, CheckBoxWidth, 20, "Use GPU", gPhysXUI->mPhysXGUI, gParams.mUseGPU, gCheckBoxCallback);
-			y += YStepCB;
-#endif
 			y += YStepCB;
 
 			y = 100;
-			const udword x2 = 200;
-//			const udword x2 = 4;
-
 
 			const sdword EditBoxX = 130;
 			const sdword LabelWidth = 130;
@@ -5540,13 +6019,13 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 //		gPhysXUI->mEditBox_GlobalBoxSize = helper.CreateEditBox(TabWindow, PHYSX_GUI_GLOBAL_BOX_SIZE, 4+EditBoxX, y, EditBoxWidth, 20, helper.Convert(gGlobalBoxSize), gPhysXUI->mPhysXGUI, EDITBOX_FLOAT_POSITIVE, null);
 //		y += YStep;
 
+#if PHYSX_SUPPORT_SUBSTEPS
+			gPhysXUI->mEditBox_NbSubsteps = CreateEditBox(helper, TabWindow, x2, y, "Nb substeps:", _F("%d", gParams.mNbSubsteps), EDITBOX_INTEGER_POSITIVE, LabelWidth, EditBoxX);
+#endif
 			gPhysXUI->mEditBox_ContactOffset = CreateEditBox(helper, TabWindow, x2, y, "Contact offset:", helper.Convert(gParams.mContactOffset), EDITBOX_FLOAT, LabelWidth, EditBoxX);
 			gPhysXUI->mEditBox_RestOffset = CreateEditBox(helper, TabWindow, x2, y, "Rest offset:", helper.Convert(gParams.mRestOffset), EDITBOX_FLOAT, LabelWidth, EditBoxX);
 #if PHYSX_SUPPORT_CONTACT_NOTIFICATIONS
 			gPhysXUI->mEditBox_ContactNotifThreshold = CreateEditBox(helper, TabWindow, x2, y, "Contact notif threshold:", helper.Convert(gParams.mContactNotifThreshold), EDITBOX_FLOAT, LabelWidth, EditBoxX);
-#endif
-#if PHYSX_SUPPORT_SUBSTEPS
-			gPhysXUI->mEditBox_NbSubsteps = CreateEditBox(helper, TabWindow, x2, y, "Nb substeps:", _F("%d", gParams.mNbSubsteps), EDITBOX_INTEGER_POSITIVE, LabelWidth, EditBoxX);
 #endif
 #if PHYSX_SUPPORT_PX_BROADPHASE_TYPE
 			gPhysXUI->mEditBox_MBPSubdivLevel = CreateEditBox(helper, TabWindow, x2, y, "MBP subdiv level:", _F("%d", gParams.mMBPSubdivLevel), EDITBOX_INTEGER_POSITIVE, LabelWidth, EditBoxX);
@@ -5561,9 +6040,9 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			const udword x3 = 200;
 			y += YStep;
 
-			static const char* ConfigDesc0 = "4 solver iterations, single-threaded,\nno substeps, sleeping disabled.";
-			static const char* ConfigDesc1 = "4 solver iterations, multi-threaded,\nno substeps, sleeping enabled.";
-			static const char* ConfigDesc2 = "32 solver iterations, multi-threaded,\n2 substeps, sleeping enabled.";
+			static const char* ConfigDesc0 = "4 solver iterations, single-threaded,\nno substeps, sleeping disabled,\ngentle dispatcher.";
+			static const char* ConfigDesc1 = "4 solver iterations, multi-threaded,\nno substeps, sleeping enabled,\naggressive dispatcher.";
+			static const char* ConfigDesc2 = "32 solver iterations, multi-threaded,\n2 substeps, sleeping enabled,\naggressive dispatcher.";
 
 			class ConfigComboBox : public IceComboBox
 			{
@@ -5593,6 +6072,10 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 //											gParams.mTGS = false;
 //											gPhysXUI->mCheckBox_TGS->SetChecked(gParams.mTGS);
 #endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+											gParams.mCPUDispatcherMode = PxDefaultCpuDispatcherWaitForWorkMode::eWAIT_FOR_WORK;
+											gPhysXUI->mComboBox_CPUDispatcher->Select(gParams.mCPUDispatcherMode);
+#endif
 											gPhysXUI->mEditBox_ConfigDesc->SetMultilineText(ConfigDesc0);
 										}
 										else if(SelectedIndex==1)
@@ -5607,6 +6090,10 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 //											gParams.mTGS = false;
 //											gPhysXUI->mCheckBox_TGS->SetChecked(gParams.mTGS);
 #endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+											gParams.mCPUDispatcherMode = PxDefaultCpuDispatcherWaitForWorkMode::eYIELD_THREAD;
+											gPhysXUI->mComboBox_CPUDispatcher->Select(gParams.mCPUDispatcherMode);
+#endif
 											gPhysXUI->mEditBox_ConfigDesc->SetMultilineText(ConfigDesc1);
 										}
 										else if(SelectedIndex==2)
@@ -5620,6 +6107,10 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 #if PHYSX_SUPPORT_TGS
 //											gParams.mTGS = true;
 //											gPhysXUI->mCheckBox_TGS->SetChecked(gParams.mTGS);
+#endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+											gParams.mCPUDispatcherMode = PxDefaultCpuDispatcherWaitForWorkMode::eYIELD_THREAD;
+											gPhysXUI->mComboBox_CPUDispatcher->Select(gParams.mCPUDispatcherMode);
 #endif
 											gPhysXUI->mEditBox_ConfigDesc->SetMultilineText(ConfigDesc2);
 										}
@@ -5662,12 +6153,13 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 				helper.CreateCheckBox(TabWindow, PHYSX_GUI_DISABLE_STRONG_FRICTION, xf2, y, CheckBoxWidth, 20, "Disable strong friction", gPhysXUI->mPhysXGUI, gParams.mDisableStrongFriction, gCheckBoxCallback);
 				y += YStepCB;
 
+#if PHYSX_SUPPORT_POINT_FRICTION
 				helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENABLE_ONE_DIR_FRICTION, xf2, y, CheckBoxWidth, 20, "Enable one dir. friction", gPhysXUI->mPhysXGUI, gParams.mEnableOneDirFriction, gCheckBoxCallback);
 				y += YStepCB;
 
 				helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENABLE_TWO_DIR_FRICTION, xf2, y, CheckBoxWidth, 20, "Enable two dir. friction", gPhysXUI->mPhysXGUI, gParams.mEnableTwoDirFriction, gCheckBoxCallback);
 				y += YStepCB;
-
+#endif
 #if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
 				gPhysXUI->mCheckBox_ImprovedPatchFriction = helper.CreateCheckBox(TabWindow, PHYSX_GUI_IMPROVED_PATCH_FRICTION, xf2, y, CheckBoxWidth, 20, "Improved patch friction", gPhysXUI->mPhysXGUI, gParams.mImprovedPatchFriction, gCheckBoxCallback);
 				y += YStepCB;
@@ -5676,8 +6168,20 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 				gPhysXUI->mCheckBox_FrictionEveryIteration = helper.CreateCheckBox(TabWindow, PHYSX_GUI_FRICTION_EVERY_ITERATION, xf2, y, CheckBoxWidth, 20, "Friction every iteration", gPhysXUI->mPhysXGUI, gParams.mFrictionEveryIteration, gCheckBoxCallback);
 				y += YStepCB;
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+				gPhysXUI->mCheckBox_ExternalForcesEveryIteration = helper.CreateCheckBox(TabWindow, PHYSX_GUI_EXTERNAL_FORCES_EVERY_ITERATION, xf2, y, CheckBoxWidth, 20, "External forces every iteration (TGS)", gPhysXUI->mPhysXGUI, gParams.mExternalForcesEveryIteration, gCheckBoxCallback);
+				if(gPhysXUI->mCheckBox_ExternalForcesEveryIteration)
+					gPhysXUI->mCheckBox_ExternalForcesEveryIteration->SetEnabled(gParams.mTGS);
+				y += YStepCB;
+#endif
 				y += YStepCB;
 
+				gPhysXUI->mEditBox_DefaultRestitution = CreateEditBox(helper, TabWindow, xf2, y, "Default restitution:", helper.Convert(gParams.mDefaultRestitution), EDITBOX_FLOAT, LabelWidth2, EditBoxX2);
+				//gPhysXUI->mEditBox_DefaultRestitution->AddToolTip("Coeff of elasticity/restitution between 0 and 1. Use negative value for compliant contacts.");
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+				gPhysXUI->mEditBox_DefaultContactStiffness = CreateEditBox(helper, TabWindow, xf2, y, "Default contact stiffness:", helper.Convert(gParams.mDefaultContactStiffness), EDITBOX_FLOAT, LabelWidth2, EditBoxX2);
+				gPhysXUI->mEditBox_DefaultContactDamping = CreateEditBox(helper, TabWindow, xf2, y, "Default contact damping:", helper.Convert(gParams.mDefaultContactDamping), EDITBOX_FLOAT, LabelWidth2, EditBoxX2);
+#endif
 				gPhysXUI->mEditBox_DefaultStaticFriction = CreateEditBox(helper, TabWindow, xf2, y, "Default static friction:", helper.Convert(gParams.mDefaultStaticFriction), EDITBOX_FLOAT_POSITIVE, LabelWidth2, EditBoxX2);
 				gPhysXUI->mEditBox_DefaultDynamicFriction = CreateEditBox(helper, TabWindow, xf2, y, "Default dynamic friction:", helper.Convert(gParams.mDefaultDynamicFriction), EDITBOX_FLOAT_POSITIVE, LabelWidth2, EditBoxX2);
 				gPhysXUI->mEditBox_FrictionOffsetThreshold = CreateEditBox(helper, TabWindow, xf2, y, "Friction offset threshold:", helper.Convert(gParams.mFrictionOffsetThreshold), EDITBOX_FLOAT_POSITIVE, LabelWidth2, EditBoxX2);
@@ -5707,8 +6211,10 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			gPhysXUI->mCheckBox_Sleeping = helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENABLE_SLEEPING, 4, y, CheckBoxWidth, 20, "Enable sleeping", gPhysXUI->mPhysXGUI, gParams.mEnableSleeping, gCheckBoxCallback);
 			y += YStepCB;
 
+#if PHYSX_SUPPORT_ADAPTIVE_FORCE
 			helper.CreateCheckBox(TabWindow, PHYSX_GUI_ADAPTIVE_FORCE, 4, y, CheckBoxWidth, 20, "Adaptive force", gPhysXUI->mPhysXGUI, gParams.mAdaptiveForce, gCheckBoxCallback);
 			y += YStepCB;
+#endif
 
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 			gPhysXUI->mCheckBox_Stabilization = helper.CreateCheckBox(TabWindow, PHYSX_GUI_STABILIZATION, 4, y, CheckBoxWidth, 20, "Stabilization", gPhysXUI->mPhysXGUI, gParams.mStabilization, gCheckBoxCallback);
@@ -5740,6 +6246,7 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			gPhysXUI->mEditBox_StabilizationThreshold = CreateEditBox(helper, TabWindow, 4, y, "Stabilization threshold:", helper.Convert(gParams.mStabilizationThreshold), EDITBOX_FLOAT_POSITIVE, LabelWidth, EditBoxX);
 #endif
 			gPhysXUI->mEditBox_MaxBiasCoeff = CreateEditBox(helper, TabWindow, 4, y, "Max bias coeff:", helper.Convert(gParams.mMaxBiasCoeff), EDITBOX_FLOAT, LabelWidth, EditBoxX);
+			gPhysXUI->mEditBox_SolverBatchSize = CreateEditBox(helper, TabWindow, 4, y, "Solver batch size:", _F("%d", gParams.mSolverBatchSize), EDITBOX_INTEGER_POSITIVE, LabelWidth, EditBoxX);
 		}
 
 		// TAB_JOINTS
@@ -5749,7 +6256,7 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 
 			const sdword xj = 4;
 
-			helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_D6_JOINT, xj, y, CheckBoxWidth, 20, "Use D6 joint if possible", gPhysXUI->mPhysXGUI, gParams.mUseD6Joint, gCheckBoxCallback);
+			gPhysXUI->mCheckBox_UseD6Joints = helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_D6_JOINT, xj, y, CheckBoxWidth, 20, "Use D6 joint if possible", gPhysXUI->mPhysXGUI, gParams.mUseD6Joints, gCheckBoxCallback, gTooltip_d6);
 			y += YStepCB;
 
 #if PHYSX_SUPPORT_DISABLE_PREPROCESSING
@@ -5763,20 +6270,24 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			y += YStepCB;
 	#endif
 #endif
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 			helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENABLE_JOINT_PROJECTION, xj, y, CheckBoxWidth, 20, "Enable joint projection", gPhysXUI->mPhysXGUI, gParams.mEnableJointProjection, gCheckBoxCallback);
 //			y += YStepCB;
-
+#endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 //			helper.CreateCheckBox(TabWindow, PHYSX_GUI_ENABLE_JOINT_CONTACT_DISTANCE, xj, y, CheckBoxWidth, 20, "Enable contact distance (for limits)", gPhysXUI->mPhysXGUI, gParams.mEnableJointContactDistance, gCheckBoxCallback);
 //			y += YStepCB;
-
+#endif
 			y += YStep;
 
 			const sdword LabelWidthJ = 150;
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 			gPhysXUI->mEditBox_ProjectionLinearTolerance = CreateEditBox(helper, TabWindow, xj, y, "Projection linear tolerance:", helper.Convert(gParams.mProjectionLinearTolerance), EDITBOX_FLOAT_POSITIVE, LabelWidthJ, LabelWidthJ);
 			gPhysXUI->mEditBox_ProjectionLinearTolerance->SetEnabled(gParams.mEnableJointProjection);
 
 			gPhysXUI->mEditBox_ProjectionAngularTolerance = CreateEditBox(helper, TabWindow, xj, y, "Projection angular tolerance:", helper.Convert(gParams.mProjectionAngularTolerance), EDITBOX_FLOAT_POSITIVE, LabelWidthJ, LabelWidthJ);
 			gPhysXUI->mEditBox_ProjectionAngularTolerance->SetEnabled(gParams.mEnableJointProjection);
+#endif
 
 #ifndef IS_PHYSX_3_2
 			gPhysXUI->mEditBox_InverseInertiaScale = CreateEditBox(helper, TabWindow, xj, y, "Inverse inertia scale:", helper.Convert(gParams.mInverseInertiaScale), EDITBOX_FLOAT_POSITIVE, LabelWidthJ, LabelWidthJ);
@@ -5787,6 +6298,7 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			gPhysXUI->mEditBox_LinearCoeff = CreateEditBox(helper, TabWindow, xj, y, "Linear coefficient:", helper.Convert(gParams.mLinearCoeff), EDITBOX_FLOAT_POSITIVE, LabelWidthJ, LabelWidthJ);
 #endif
 
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 			{
 				helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, 90, 20, "Contact distance:", gPhysXUI->mPhysXGUI);
 				gPhysXUI->mComboBox_LimitsContactDistance = CreateComboBox<IceComboBox>(TabWindow, PHYSX_GUI_LIMITS_CONTACT_DISTANCE, 4+OffsetX, y, 150, 20, "Limits contact distance", gPhysXUI->mPhysXGUI, null);
@@ -5796,7 +6308,7 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 				gPhysXUI->mComboBox_LimitsContactDistance->Select(gParams.mLimitsContactDistance);
 				y += YStep;
 			}
-
+#endif
 			y += YStep;
 
 			{
@@ -5974,9 +6486,11 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 #if PHYSX_SUPPORT_PX_MESH_MIDPHASE2
 			gPhysXUI->mEditBox_NbTrisPerLeaf = CreateEditBox(helper, TabWindow, 4, y, "Nb tris per leaf:", _F("%d", gParams.mNbTrisPerLeaf), EDITBOX_INTEGER_POSITIVE, 90, EditBoxX);
 #endif
-			y += YStepCB;
 #if PHYSX_SUPPORT_USER_DEFINED_GAUSSMAP_LIMIT
 			gPhysXUI->mEditBox_GaussMapLimit = CreateEditBox(helper, TabWindow, 4, y, "GaussMap limit:", _F("%d", gParams.mGaussMapLimit), EDITBOX_INTEGER_POSITIVE, 90, EditBoxX);
+#endif
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+			gPhysXUI->mEditBox_SDF_Spacing = CreateEditBox(helper, TabWindow, 4, y, "SDF spacing:", helper.Convert(gParams.mSDFSpacing), EDITBOX_FLOAT_POSITIVE, 90, EditBoxX);
 #endif
 #if PHYSX_SUPPORT_DISABLE_ACTIVE_EDGES_PRECOMPUTE
 			helper.CreateCheckBox(TabWindow, PHYSX_GUI_PRECOMPUTE_ACTIVE_EDGES, 4, y, CheckBoxWidth, 20, "Precompute active edges", gPhysXUI->mPhysXGUI, gParams.mPrecomputeActiveEdges, gCheckBoxCallback);
@@ -6031,32 +6545,69 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			// TODO: add vehicle params here
 		}
 
-#if PHYSX_SUPPORT_FLUIDS
-		// TAB_FLUIDS
+#if PHYSX_SUPPORT_GPU
+		// TAB_GPU
 		{
-			const sdword EditBoxX = 100;
+			const sdword EditBoxX = 130;
+			const sdword LabelWidth = 130;
 
-			IceWindow* TabWindow = Tabs[TAB_FLUIDS];
+			IceWindow* TabWindow = Tabs[TAB_GPU];
 			sdword y = YStart;
+			sdword YSaved = y;
 
-			gPhysXUI->mEditBox_FluidFriction = CreateEditBox(helper, TabWindow, 4, y, "Friction:", helper.Convert(gParams.mFluidFriction), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidDamping = CreateEditBox(helper, TabWindow, 4, y, "Damping:", helper.Convert(gParams.mFluidDamping), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidAdhesion = CreateEditBox(helper, TabWindow, 4, y, "Adhesion:", helper.Convert(gParams.mFluidAdhesion), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidViscosity = CreateEditBox(helper, TabWindow, 4, y, "Viscosity:", helper.Convert(gParams.mFluidViscosity), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidVorticityConfinement = CreateEditBox(helper, TabWindow, 4, y, "Vorticity:", helper.Convert(gParams.mFluidVorticityConfinement), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidSurfaceTension = CreateEditBox(helper, TabWindow, 4, y, "Surface tension:", helper.Convert(gParams.mFluidSurfaceTension), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidCohesion = CreateEditBox(helper, TabWindow, 4, y, "Cohesion:", helper.Convert(gParams.mFluidCohesion), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidLift = CreateEditBox(helper, TabWindow, 4, y, "Lift:", helper.Convert(gParams.mFluidLift), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidDrag = CreateEditBox(helper, TabWindow, 4, y, "Drag:", helper.Convert(gParams.mFluidDrag), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidCflCoefficient = CreateEditBox(helper, TabWindow, 4, y, "Cfl coeff:", helper.Convert(gParams.mFluidCflCoefficient), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidGravityScale = CreateEditBox(helper, TabWindow, 4, y, "Gravity scale:", helper.Convert(gParams.mFluidGravityScale), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mEditBox_FluidParticleMass = CreateEditBox(helper, TabWindow, 4, y, "Particle mass:", helper.Convert(gParams.mFluidParticleMass), EDITBOX_FLOAT, 90, EditBoxX);
-			gPhysXUI->mCheckBox_FluidParticleCCD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_FLUID_PARTICLE_CCD, 4, y, CheckBoxWidth, 20, "Particle CCD", gPhysXUI->mPhysXGUI, gParams.mFluidParticleCCD, gCheckBoxCallback);
+			helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_GPU, 4, y, CheckBoxWidth, 20, "Use GPU", gPhysXUI->mPhysXGUI, gParams.mUseGPU, gCheckBoxCallback);
 			y += YStepCB;
+	#if PHYSX_SUPPORT_DIRECT_GPU
+			helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_DIRECT_GPU, 4, y, CheckBoxWidth, 20, "Use direct GPU", gPhysXUI->mPhysXGUI, gParams.mUseDirectGPU, gCheckBoxCallback);
+			y += YStepCB;
+	#endif
+			gPhysXUI->mEditBox_NbGpuPartitions = CreateEditBox(helper, TabWindow, 4, y, "Nb GPU partitions:", _F("%d", gParams.mNbGpuPartitions), EDITBOX_INTEGER_POSITIVE, LabelWidth, EditBoxX);
+			gPhysXUI->mEditBox_GpuBuffersSizeMultiplier = CreateEditBox(helper, TabWindow, 4, y, "GPU buffer size multiplier:", _F("%d", gParams.mGpuBuffersSizeMultiplier), EDITBOX_INTEGER_POSITIVE, LabelWidth, EditBoxX);
+
+	#if PHYSX_SUPPORT_FLUIDS
+			//const sdword EditBoxX = 100;
+
+			const sdword xf = 200;
+			y = YSaved;
+
+			y += 30;
+			const sdword x = 220;
+
+			gPhysXUI->mEditBox_FluidFriction = CreateEditBox(helper, TabWindow, x, y, "Friction:", helper.Convert(gParams.mFluidFriction), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidDamping = CreateEditBox(helper, TabWindow, x, y, "Damping:", helper.Convert(gParams.mFluidDamping), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidAdhesion = CreateEditBox(helper, TabWindow, x, y, "Adhesion:", helper.Convert(gParams.mFluidAdhesion), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidViscosity = CreateEditBox(helper, TabWindow, x, y, "Viscosity:", helper.Convert(gParams.mFluidViscosity), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidVorticityConfinement = CreateEditBox(helper, TabWindow, x, y, "Vorticity:", helper.Convert(gParams.mFluidVorticityConfinement), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidSurfaceTension = CreateEditBox(helper, TabWindow, x, y, "Surface tension:", helper.Convert(gParams.mFluidSurfaceTension), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidCohesion = CreateEditBox(helper, TabWindow, x, y, "Cohesion:", helper.Convert(gParams.mFluidCohesion), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidLift = CreateEditBox(helper, TabWindow, x, y, "Lift:", helper.Convert(gParams.mFluidLift), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidDrag = CreateEditBox(helper, TabWindow, x, y, "Drag:", helper.Convert(gParams.mFluidDrag), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidCflCoefficient = CreateEditBox(helper, TabWindow, x, y, "Cfl coeff:", helper.Convert(gParams.mFluidCflCoefficient), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidGravityScale = CreateEditBox(helper, TabWindow, x, y, "Gravity scale:", helper.Convert(gParams.mFluidGravityScale), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mEditBox_FluidParticleMass = CreateEditBox(helper, TabWindow, x, y, "Particle mass:", helper.Convert(gParams.mFluidParticleMass), EDITBOX_FLOAT, 90, EditBoxX);
+			gPhysXUI->mCheckBox_FluidParticleCCD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_FLUID_PARTICLE_CCD, x, y, CheckBoxWidth, 20, "Particle CCD", gPhysXUI->mPhysXGUI, gParams.mFluidParticleCCD, gCheckBoxCallback);
+			y += YStepCB;
+
+			{
+				// Cannot use helper function here because "mType" is missing from wrapper.
+				EditBoxDesc EBD;
+				EBD.mParent		= TabWindow;
+				EBD.mX			= xf;
+				EBD.mY			= YSaved;
+				EBD.mWidth		= 250;
+				EBD.mHeight		= 300;
+				EBD.mLabel		= "============ Fluids settings ============";
+				EBD.mFilter		= EDITBOX_TEXT;
+				EBD.mType		= EDITBOX_READ_ONLY;
+				IceEditBox* EB = ICE_NEW(IceEditBox)(EBD);
+				EB->SetVisible(true);
+				gPhysXUI->mPhysXGUI->Register(EB);
+			}
+	#endif
 		}
 #endif
 
-		// TAB_DEBUG_VIZ
+		// TAB_DEBUG
 		{
 			const sdword EditBoxX = 100;
 
@@ -6064,14 +6615,30 @@ IceWindow* PhysX3::InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICal
 			bool* gDebugVizParams = gPhysXUI->mDebugVizParams;
 			const char** gDebugVizNames = gPhysXUI->mDebugVizNames;
 
-			IceWindow* TabWindow = Tabs[TAB_DEBUG_VIZ];
+			IceWindow* TabWindow = Tabs[TAB_DEBUG];
 			sdword y = YStart;
 
 			helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, 90, 20, "Debug viz scale:", gPhysXUI->mPhysXGUI);
 			gPhysXUI->mEditBox_DebugVizScale = helper.CreateEditBox(TabWindow, PHYSX_GUI_DEBUG_VIZ_SCALE, 4+EditBoxX, y, EditBoxWidth, 20, _F("%f", gParams.mDebugVizScale), gPhysXUI->mPhysXGUI, EDITBOX_FLOAT_POSITIVE, Callbacks::EditBoxChange);
 			gPhysXUI->mEditBox_DebugVizScale->SetUserData(&callback);
-
 			y += YStep;
+
+			{
+				const sdword OffsetX = 300;
+				sdword SavedY = y;
+				gPhysXUI->mCheckBox_PVD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_PVD, 4+OffsetX, y, CheckBoxWidth, 20, "Use PVD", gPhysXUI->mPhysXGUI, gParams.mUsePVD, gCheckBoxCallback);
+				y += YStepCB;
+
+				gPhysXUI->mCheckBox_FullPVD = helper.CreateCheckBox(TabWindow, PHYSX_GUI_USE_FULL_PVD_CONNECTION, 4+OffsetX, y, CheckBoxWidth, 20, "Full connection", gPhysXUI->mPhysXGUI, gParams.mUseFullPvdConnection, gCheckBoxCallback);
+	#ifdef PINT_SUPPORT_PVD	// Defined in project's properties
+	//			gPhysXUI->mCheckBox_FullPVD->SetEnabled(gUsePVD);
+	#else
+				gPhysXUI->mCheckBox_PVD->SetEnabled(false);
+				gPhysXUI->mCheckBox_FullPVD->SetEnabled(false);
+	#endif
+				y += YStepCB;
+				y = SavedY;
+			}
 
 			sdword LastY = Common_CreateDebugVizUI(TabWindow, 10, y, gCheckBoxCallback, PHYSX_GUI_ENABLE_DEBUG_VIZ, NB_DEBUG_VIZ_PARAMS, gDebugVizParams, gDebugVizNames, gPhysXUI->mCheckBox_DebugVis, gPhysXUI->mPhysXGUI);
 		}

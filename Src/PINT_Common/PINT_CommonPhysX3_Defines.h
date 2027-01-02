@@ -25,8 +25,20 @@
 #ifndef PHYSX_SUPPORT_PX_BROADPHASE_ABP
 	#error Mandatory define missing: PHYSX_SUPPORT_PX_BROADPHASE_ABP
 #endif
+#ifndef PHYSX_SUPPORT_PX_BROADPHASE_PABP
+	#error Mandatory define missing: PHYSX_SUPPORT_PX_BROADPHASE_PABP
+#endif
+#ifndef PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+	#error Mandatory define missing: PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+#endif
+#ifndef PHYSX_SUPPORT_CUDA_GL_INTEROP
+	#error Mandatory define missing: PHYSX_SUPPORT_CUDA_GL_INTEROP
+#endif
 
 // Actors/Rigid bodies
+#ifndef PHYSX_SUPPORT_ADAPTIVE_FORCE
+	#error Mandatory define missing: PHYSX_SUPPORT_ADAPTIVE_FORCE
+#endif
 #ifndef PHYSX_SUPPORT_MAX_DEPEN_VELOCITY
 	#error Mandatory define missing: PHYSX_SUPPORT_MAX_DEPEN_VELOCITY
 #endif
@@ -36,11 +48,17 @@
 #ifndef PHYSX_SUPPORT_SUBSTEPS
 	#error Mandatory define missing: PHYSX_SUPPORT_SUBSTEPS
 #endif
+#ifndef PHYSX_SUPPORT_POINT_FRICTION
+	#error Mandatory define missing: PHYSX_SUPPORT_POINT_FRICTION
+#endif
 #ifndef PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
 	#error Mandatory define missing: PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
 #endif
 #ifndef PHYSX_SUPPORT_FRICTION_EVERY_ITERATION
 	#error Mandatory define missing: PHYSX_SUPPORT_FRICTION_EVERY_ITERATION
+#endif
+#ifndef PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+	#error Mandatory define missing: PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
 #endif
 #ifndef PHYSX_SUPPORT_STABILIZATION_FLAG
 	#error Mandatory define missing: PHYSX_SUPPORT_STABILIZATION_FLAG
@@ -50,6 +68,14 @@
 #endif
 #ifndef PHYSX_SUPPORT_GYROSCOPIC_FORCES
 	#error Mandatory define missing: PHYSX_SUPPORT_GYROSCOPIC_FORCES
+#endif
+#ifndef PHYSX_SUPPORT_COMPLIANT_CONTACTS
+	#error Mandatory define missing: PHYSX_SUPPORT_COMPLIANT_CONTACTS
+#endif
+
+// Aggregates
+#ifndef PHYSX_SUPPORT_GPU_AGGREGATES
+	#error Mandatory define missing: PHYSX_SUPPORT_GPU_AGGREGATES
 #endif
 
 // Shapes
@@ -68,11 +94,20 @@
 #ifndef PHYSX_SUPPORT_CUSTOM_GEOMETRY
 	#error Mandatory define missing: PHYSX_SUPPORT_CUSTOM_GEOMETRY
 #endif
+#ifndef PHYSX_SUPPORT_CUSTOM_GEOMETRY_PUBLIC_MEMBERS
+	#error Mandatory define missing: PHYSX_SUPPORT_CUSTOM_GEOMETRY_PUBLIC_MEMBERS
+#endif
+#ifndef PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+	#error Mandatory define missing: PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+#endif
 #ifndef PHYSX_SUPPORT_HEIGHTFIELDS
 	#error Mandatory define missing: PHYSX_SUPPORT_HEIGHTFIELDS
 #endif
 #ifndef PHYSX_SUPPORT_HEIGHTFIELD_THICKNESS
 	#error Mandatory define missing: PHYSX_SUPPORT_HEIGHTFIELD_THICKNESS
+#endif
+#ifndef PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY
+	#error Mandatory define missing: PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY
 #endif
 
 // Articulations
@@ -94,6 +129,10 @@
 #ifndef PHYSX_SUPPORT_RCA_ARMATURE
 	#error Mandatory define missing: PHYSX_SUPPORT_RCA_ARMATURE
 #endif
+#ifndef PHYSX_SUPPORT_RCA_NEW_LIMIT_API
+	#error Mandatory define missing: PHYSX_SUPPORT_RCA_NEW_LIMIT_API
+#endif
+
 // Convexes
 #ifndef PHYSX_SUPPORT_USER_DEFINED_GAUSSMAP_LIMIT
 	#error Mandatory define missing: PHYSX_SUPPORT_USER_DEFINED_GAUSSMAP_LIMIT
@@ -103,6 +142,9 @@
 #endif
 
 // Meshes
+#ifndef PHYSX_SUPPORT_DYNAMIC_MESHES
+	#error Mandatory define missing: PHYSX_SUPPORT_DYNAMIC_MESHES
+#endif
 #ifndef PHYSX_SUPPORT_DEFORMABLE_MESHES
 	#error Mandatory define missing: PHYSX_SUPPORT_DEFORMABLE_MESHES
 #endif
@@ -128,6 +170,9 @@
 #endif
 #ifndef PHYSX_SUPPORT_DISABLE_ACTIVE_EDGES_PRECOMPUTE
 	#error Mandatory define missing: PHYSX_SUPPORT_DISABLE_ACTIVE_EDGES_PRECOMPUTE
+#endif
+#ifndef PHYSX_SUPPORT_IMMEDIATE_COOKING
+	#error Mandatory define missing: PHYSX_SUPPORT_IMMEDIATE_COOKING
 #endif
 
 // Vehicles
@@ -177,6 +222,15 @@
 #endif
 #ifndef PHYSX_SUPPORT_NEW_JOINT_TYPES
 	#error Mandatory define missing: PHYSX_SUPPORT_NEW_JOINT_TYPES
+#endif
+#ifndef PHYSX_SUPPORT_JOINT_PROJECTION
+	#error Mandatory define missing: PHYSX_SUPPORT_JOINT_PROJECTION
+#endif
+#ifndef PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+	#error Mandatory define missing: PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
+#endif
+#ifndef PHYSX_SUPPORT_JOINT_PXTRANSFORM32
+	#error Mandatory define missing: PHYSX_SUPPORT_JOINT_PXTRANSFORM32
 #endif
 
 // Scene queries

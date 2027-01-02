@@ -27,6 +27,9 @@
 
 #include "PINT_Common/PINT_Ice.h"
 
+// use this one to reduce the amount of visible reinterpret_cast
+#define ICE_ALLOCATE(type, count)	reinterpret_cast<type*>(ICE_ALLOC(count*sizeof(type)))
+
 #include "GL/glew.h"
 #include "GlutX/Include/GlutX.h"
 #include <vector>
@@ -35,7 +38,7 @@
 
 #define STRINGIFY(A) #A
 
-#ifdef PEEL_USE_SPY
+#if PEEL_USE_SPY
 	#include "Spy/SpyClient.h"
 	#define SPY_ZONE(Label)	Spy::Zone __SpyZone(Label);
 #else

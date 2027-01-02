@@ -22,6 +22,7 @@
 extern udword gScreenWidth;
 extern udword gScreenHeight;
 extern GLFontRenderer gTexter;
+extern bool gShowHiddenWire;
 
 static inline_ void DrawImpact(const PintRaycastHit& hit)
 {
@@ -456,7 +457,8 @@ EndInstanceRender();
 bool DefaultRenderer::SetCurrentActor(PintActorHandle h)
 {
 	// Warning, handle is a native handle here!
-	const bool RenderEnabled = mVisManager->IsRenderable(h);
+	const bool RenderEnabled = (gShowHiddenWire && mPass==PINT_RENDER_PASS_WIREFRAME_OVERLAY) ? true : mVisManager->IsRenderable(h);
+
 	mRenderEnabled = RenderEnabled;
 
 	udword Flags = 0;
@@ -496,6 +498,9 @@ bool DefaultRenderer::SetCurrentShape(PintShapeHandle h)
 
 inline_ void DefaultRenderer::ProcessShape(PintShapeRenderer* shape, const PR& pose)
 {
+	if(mPass==PINT_RENDER_PASS_SHADOW && shape->_DisableShadows())
+		return;
+
 	if((shape->mBaseFlags & SHAPE_RENDERER_TRANSPARENT) && mPass!=PINT_RENDER_PASS_SHADOW && mPass!=PINT_RENDER_PASS_WIREFRAME_OVERLAY)
 	{
 		BatchedData* BD = ICE_RESERVE(BatchedData, mTransparentShapes);
@@ -558,6 +563,9 @@ void DefaultRenderer::DrawShape(PintShapeRenderer* shape, const PR& pose)
 
 	SPY_ZONE("DefaultRenderer::DrawShape")
 	ASSERT(shape);
+
+	if(mPass==PINT_RENDER_PASS_SHADOW && shape->_DisableShadows())
+		return;
 
 	if(mHighlightFlags)
 	{

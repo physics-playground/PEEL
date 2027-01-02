@@ -14,7 +14,7 @@
 #if PHYSX_SUPPORT_VEHICLE5
 	#include "PINT_CommonPhysX5_Vehicles.h"
 #endif
-//#include "PINT_CommonPhysX5_Fluid.h"
+#include "PINT_CommonPhysX5_Fluid.h"
 
 #include "vehicle/PxVehicleSDK.h"
 #include "PxFiltering.h"
@@ -242,6 +242,12 @@ public:
 		// ### for some reason the post filter isn't called anymore in PhysX 5
 		ASSERT(0);
 		return PxQueryHitType::eNONE;
+	}
+	virtual PxQueryHitType::Enum postFilter(const PxFilterData& filterData, const PxQueryHit& hit, const PxShape* shape, const PxRigidActor* actor)
+	{
+		// ### for some reason the post filter isn't called anymore in PhysX 5
+		ASSERT(0);
+		return PxQueryHitType::eBLOCK;
 	}
 }gMyFilter;
 #else
@@ -1694,11 +1700,14 @@ chassisMOI.z = 770.0f;*/
 
 //#define DISABLE_WHEELS
 
-PxVehicleDrive4W* SampleVehicle_VehicleManager::create4WVehicle(SharedPhysX_Vehicles& sharedPhysX, PxPhysics& physics, PxCooking& cooking, const PxMaterial& material,
+PxVehicleDrive4W* SampleVehicle_VehicleManager::create4WVehicle(SharedPhysX_Vehicles& sharedPhysX,
+																const PxMaterial& material,
 																PxConvexMesh* chassisConvexMesh, PxConvexMesh** wheelConvexMeshes4,
 																bool useAutoGearFlag, const PINT_VEHICLE_CREATE& desc, bool useSphereWheels)
 {
 	PX_ASSERT(mNumVehicles<MAX_NUM_4W_VEHICLES);
+
+	PxPhysics& physics = *sharedPhysX.GetPhysics();
 
 	PxScene* scene = sharedPhysX.GetScene();
 	ASSERT(scene);
@@ -1812,8 +1821,8 @@ PxVehicleDrive4W* SampleVehicle_VehicleManager::create4WVehicle(SharedPhysX_Vehi
 
 #pragma warning(disable:4355)	// 'this' : used in base member initializer list
 
-SharedPhysX_Vehicles::SharedPhysX_Vehicles(const EditableParams& params) :
-	SharedPhysX		(params),
+SharedPhysX_Vehicles::SharedPhysX_Vehicles(const EditableParams& params, const char* test_name) :
+	SharedPhysX		(params, test_name),
 	Pint_Vehicle	(*((Pint*)this))
 {
 }
@@ -1951,7 +1960,6 @@ VehicleTest::VehicleTest(SharedPhysX_Vehicles& owner, bool use_sweeps, float swe
 #endif
 
 	mScene = owner.GetScene();
-	PxCooking& cooking = *owner.GetCooking();
 	PxPhysics& physics = *owner.GetPhysics();
 
 	//mChassisMaterial = physics.createMaterial(0.0f, 0.0f, 0.0f);
@@ -2156,12 +2164,9 @@ PxVehicleDrive4W* VehicleTest::CreateVehicle(	VehiclePtrs& vehicle_ptrs,
 												PxConvexMesh* wheel_mesh3, PintShapeRenderer* renderer3,
 												const PINT_VEHICLE_CREATE& desc, bool useSphereWheels)
 {
-	PxCooking& cooking = *mOwner.GetCooking();
-	PxPhysics& physics = *mOwner.GetPhysics();
-
 	PxConvexMesh* wm[4] = { wheel_mesh0, wheel_mesh1, wheel_mesh2, wheel_mesh3 };
 
-	PxVehicleDrive4W* Vehicle4W = mVehicleManager.create4WVehicle(mOwner, physics, cooking, *mChassisMaterial, chassis_mesh, wm, true, desc, useSphereWheels);
+	PxVehicleDrive4W* Vehicle4W = mVehicleManager.create4WVehicle(mOwner, *mChassisMaterial, chassis_mesh, wm, true, desc, useSphereWheels);
 	ASSERT(Vehicle4W);
 
 	PxRigidDynamic* RD = Vehicle4W->getRigidDynamicActor();

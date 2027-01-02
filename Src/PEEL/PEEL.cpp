@@ -9,6 +9,7 @@
 #include "stdafx.h"
 
 #include "Foundation.h"
+#include "RockInit.h"
 #include "DefaultControlInterface.h"
 #include "Tool.h"
 	#include "ToolInterface.h"
@@ -44,6 +45,17 @@
 	#include "ScreenQuad_BackColor.h"
 	#include "ScreenQuad_ColorGradient.h"
 	#include "ScreenQuad_ColorSphere.h"
+#if !PEEL_PUBLIC_BUILD
+	#include "ScreenQuad_Sky.h"
+	#include "ScreenQuad_MinimalAtmosphere.h"
+	#include "ScreenQuad_SimpleAtmosphericScattering.h"
+	#include "ScreenQuad_Atmosphere.h"
+	#include "ScreenQuad_OldScattering.h"
+	#include "ScreenQuad_Komoc.h"
+	#include "ScreenQuad_AtmosphericScatteringUnity.h"
+	#include "ScreenQuad_Shadertoy_IQ.h"
+	#include "ScreenQuad_Shadertoy_IQ2.h"
+#endif
 #include "TextureManager.h"
 #include "RenderTarget.h"
 #include "PintColorShapeRenderer.h"
@@ -59,6 +71,7 @@
 #include "Grid.h"
 #include "RoundCorners.h"
 #include "DisplayTexture.h"
+#include "DisplayMessage.h"
 #include "Devil.h"
 #include "DefaultEnv.h"
 #include "Terrain.h"
@@ -68,13 +81,23 @@
 #include "SupportFile.h"
 #include "GLScaledCylinder.h"
 #include "GLTexture.h"
+#include "GL_MSAA.h"
+#include "GLScreenshot.h"
 
-#ifdef PEEL_USE_SPY
-	#ifdef _DEBUG
-		//#pragma comment(lib, "Spy/SpyClient_D.lib")
-		#pragma comment(lib, "../Spy/SpyClient.lib")
+#if PEEL_USE_SPY
+	#ifdef _WIN64
+		#ifdef _DEBUG
+			#pragma comment(lib, "../Spy/Win64/SpyClient_D.lib")
+		#else
+			#pragma comment(lib, "../Spy/Win64/SpyClient.lib")
+		#endif
 	#else
-		#pragma comment(lib, "../Spy/SpyClient.lib")
+		#ifdef _DEBUG
+			//#pragma comment(lib, "Spy/SpyClient_D.lib")
+			#pragma comment(lib, "../Spy/Win32/SpyClient.lib")
+		#else
+			#pragma comment(lib, "../Spy/Win32/SpyClient.lib")
+		#endif
 	#endif
 #endif
 
@@ -90,7 +113,7 @@ extern bool gFreezeFrustum;
 extern String gVehicleFilename;
 
 static const char* gAppTitle = "PEEL (Physics Engine Evaluation Lab)";
-static const char* gVersion = "2.0";
+static const char* gVersion = "2.2";
 
 static Point gDefaultGravity(0.0f, -9.81f, 0.0f);
 
@@ -122,6 +145,8 @@ HWND GetWindowHandle()
 	return gWindowHandle;
 }
 
+static	bool				gTakeScreenshot = false;
+
 static	bool				gFog = false;
 static	bool				gAutoCameraMove = false;
 static	bool				gPaused = false;
@@ -141,9 +166,6 @@ static	bool				gTrashCache = false;
 static	bool				gEnableVSync = true;
 static	bool				gCommaSeparator = false;
 static	bool				gDisplayInfoMessages = false;
-static	bool				gDisplayMessage = false;
-static	float				gDisplayMessageDelay = 0.0f;
-static	udword				gDisplayMessageType = 0;
 
 static	bool				gUseFatFrames = false;
 static	bool				gSymmetricFrames = false;
@@ -154,6 +176,11 @@ bool UseFatFrames()				{ return gUseFatFrames;		}
 
 void SetRandomizeOrder(bool b)	{ gRandomizeOrder = b;	}
 void SetTrashCache(bool b)		{ gTrashCache = b;		}
+void SetVSync(bool b)
+{
+	gEnableVSync = b;
+	GL_SelectVSYNC(b);
+}
 
 static bool gBlitToScreen = true;
 //static	float				gRTDistance = MAX_FLOAT;	// Test how different engines react to "infinite" rays
@@ -193,9 +220,13 @@ enum RaytracingResolution
 };
 static	RaytracingResolution	gRaytracingResolution = RT_WINDOW_128;
 
+#if PEEL_USE_MSAA
+extern udword gMSAA_Index;
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////
 
-static	IceWindow*			gToolOptions[TOOL_COUNT] = {};
+static	IceWindow*	gToolOptions[TOOL_COUNT] = {};
 IceWindow*	GetToolOptionWindow(udword i)	{ return gToolOptions[i];	}
 
 /*	static	udword				gRenderModelIndex = 0;*/
@@ -231,6 +262,7 @@ static	bool	gCameraFreezeFrustum = false;
 // Render tab
 static	bool	gWireframeEnabled = false;
 static	bool	gWireframeOverlayEnabled = true;
+		bool	gShowHiddenWire = false;
 static	bool	gGLFinish = false;
 static	bool	gRenderEnabled = true;
 /*static*/ void EnableRendering(bool b);
@@ -247,14 +279,6 @@ static	Point	gWireColor(0.0f, 0.0f, 0.0f);
 Point	gPlaneColor(0.5f, 0.5f, 0.5f);
 		udword	gBatchSize = 10000;
 		bool	gWireframePass = false;
-
-#ifdef PEEL_USE_MSAA
-	static int g_msaaSamples = 0;
-	static udword gMSAA_Index = 0;
-	/*static*/ GLuint g_msaaFbo = 0;
-	static GLuint g_msaaColorBuf = 0;
-	static GLuint g_msaaDepthBuf = 0;
-#endif
 
 static	IceWindow*		gRenderModelOptions[RENDER_MODEL_COUNT] = {};
 static	RenderModel*	gRenderModel[RENDER_MODEL_COUNT] = {};
@@ -327,7 +351,17 @@ static void InitScreenQuadModes()
 	gScreenQuadModes[SCREEN_QUAD_BACK_COLOR]					= ICE_NEW(ScreenQuadBackColor)(gMenuClearColor);
 	gScreenQuadModes[SCREEN_QUAD_GRADIENT]						= ICE_NEW(ScreenQuadColorGradient)(gScreenQuadTab_TopColor, gScreenQuadTab_BottomColor);
 	gScreenQuadModes[SCREEN_QUAD_COLOR_SPHERE]					= ICE_NEW(ScreenQuadColorSphere);
-
+#if !PEEL_PUBLIC_BUILD
+	gScreenQuadModes[SCREEN_QUAD_SKY]							= ICE_NEW(ScreenQuadSky);
+	gScreenQuadModes[SCREEN_QUAD_MINIMAL_ATMOSPHERE]			= ICE_NEW(ScreenQuadMinimalAtmosphere);
+	gScreenQuadModes[SCREEN_QUAD_SIMPLE_ATMOSPHERIC_SCATTERING]	= ICE_NEW(ScreenQuadSimpleAtmosphericScattering);
+	gScreenQuadModes[SCREEN_QUAD_ATMOSPHERE]					= ICE_NEW(ScreenQuadAtmosphere);
+	gScreenQuadModes[SCREEN_QUAD_OLD_SCATTERING]				= ICE_NEW(ScreenQuadOldScattering);
+	gScreenQuadModes[SCREEN_QUAD_KOMOC]							= ICE_NEW(ScreenQuadKomoc);
+	gScreenQuadModes[SCREEN_QUAD_ATMOSPHERIC_SCATTERING_UNITY]	= ICE_NEW(ScreenQuadAtmosphericScatteringUnity);
+	gScreenQuadModes[SCREEN_QUAD_SHADERTOY_IQ]					= ICE_NEW(ScreenQuadShadertoyIQ);
+	gScreenQuadModes[SCREEN_QUAD_SHADERTOY_IQ2]					= ICE_NEW(ScreenQuadShadertoyIQ2);
+#endif
 	SelectScreenQuadMode(SCREEN_QUAD_BACK_COLOR);
 }
 
@@ -371,111 +405,7 @@ static FPS						gFPS;
 
 /*static*/ udword				gFrameNb = 0;
 
-static void StartFrame_MSAA()
-{
-	SPY_ZONE("StartFrame MSAA")
-
-#ifdef PEEL_USE_MSAA
-	if(g_msaaSamples)
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, g_msaaFbo);
-#endif
-}
-
-static void EndFrame_MSAA()
-{
-	SPY_ZONE("EndFrame MSAA")
-
-#ifdef PEEL_USE_MSAA
-	if(g_msaaFbo && g_msaaSamples)
-	{
-		glBindFramebuffer(GL_READ_FRAMEBUFFER_EXT, g_msaaFbo);
-		glBindFramebuffer(GL_DRAW_FRAMEBUFFER_EXT, 0);
-		glBlitFramebuffer(0, 0, gScreenWidth, gScreenHeight, 0, 0, gScreenWidth, gScreenHeight, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-	}
-#endif
-}
-
-static void Release_MSAA()
-{
-#ifdef PEEL_USE_MSAA
-	if(g_msaaFbo)
-	{
-		glDeleteFramebuffers(1, &g_msaaFbo);
-		g_msaaFbo = 0;
-	}
-	if(g_msaaColorBuf)
-	{
-		glDeleteRenderbuffers(1, &g_msaaColorBuf);
-		g_msaaColorBuf = 0;
-	}
-	if(g_msaaDepthBuf)
-	{
-		glDeleteRenderbuffers(1, &g_msaaDepthBuf);
-		g_msaaDepthBuf = 0;
-	}
-#endif
-}
-
-static void Resize_MSAA()
-{
-#ifdef PEEL_USE_MSAA
-	if(g_msaaSamples)
-	{
-		const int width = gScreenWidth;
-		const int height = gScreenHeight;
-
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-		Release_MSAA();
-
-		int samples;
-//		glGetIntegerv(GL_MAX_SAMPLES_EXT, &samples);
-//		printf("%d max samples for MSAA\n");
-		samples = g_msaaSamples;
-
-		glGenFramebuffers(1, &g_msaaFbo);
-		glBindFramebuffer(GL_FRAMEBUFFER, g_msaaFbo);
-
-		glGenRenderbuffers(1, &g_msaaColorBuf);
-		glBindRenderbuffer(GL_RENDERBUFFER, g_msaaColorBuf);
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, width, height);
-
-		glGenRenderbuffers(1, &g_msaaDepthBuf);
-		glBindRenderbuffer(GL_RENDERBUFFER, g_msaaDepthBuf);
-		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT, width, height);
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, g_msaaDepthBuf);
-
-		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g_msaaColorBuf);
-
-		glCheckFramebufferStatus(GL_FRAMEBUFFER);
-
-		glEnable(GL_MULTISAMPLE);
-	}
-#endif
-}
-
-static void Select_MSAA(udword index)
-{
-#ifdef PEEL_USE_MSAA
-	if(index==gMSAA_Index)
-		return;
-	gMSAA_Index = index;
-	Release_MSAA();
-	if(index==0)
-		g_msaaSamples = 0;
-	else if(index==1)
-		g_msaaSamples = 2;
-	else if(index==2)
-		g_msaaSamples = 4;
-	else if(index==3)
-		g_msaaSamples = 8;
-	else if(index==4)
-		g_msaaSamples = 16;
-	Resize_MSAA();
-#endif
-}
-
-const char* GetFilenameForExport(const char* extension, const char* target)
+const char* GetFilenameForExport(const char* extension, const char* target, const char* explicit_name)
 {
 	String Path = ".\\";
 
@@ -489,14 +419,26 @@ const char* GetFilenameForExport(const char* extension, const char* target)
 	}
 
 	if(!gRunningTest)
-		return _F("%sexported.%s", Path.Get(), extension);
+	{
+		if(explicit_name)
+			return _F("%s%s.%s", Path.Get(), explicit_name, extension);
+		else
+			return _F("%sexported.%s", Path.Get(), extension);
+	}
 
 	const char* Filename;
-	const char* SubName = gRunningTest->GetSubName();
-	if(SubName)
-		Filename = _F("%s%s_%s.%s", Path.Get(), gRunningTest->GetName(), SubName, extension);
+	if(explicit_name)
+	{
+		Filename = _F("%s%s.%s", Path.Get(), explicit_name, extension);
+	}
 	else
-		Filename = _F("%s%s.%s", Path.Get(), gRunningTest->GetName(), extension);
+	{
+		const char* SubName = gRunningTest->GetSubName();
+		if(SubName)
+			Filename = _F("%s%s_%s.%s", Path.Get(), gRunningTest->GetName(), SubName, extension);
+		else
+			Filename = _F("%s%s.%s", Path.Get(), gRunningTest->GetName(), extension);
+	}
 	return Filename;
 }
 
@@ -554,6 +496,7 @@ CameraData& GetCamera()
 }
 
 typedef PintPlugin* (*GetPintPlugin)	();
+typedef udword		(*GetPintVersion)	();
 
 PintGUIHelper* GetGUIHelper();
 static PintGUIHelper& gGUIHelper = *GetGUIHelper();
@@ -567,6 +510,22 @@ static PintPlugin* LoadPlugIn(const char* filename)
 		return null;
 	}
 
+	GetPintVersion versionCheck = (GetPintVersion)BindSymbol(LibHandle, "GetPintVersion");
+	if(!versionCheck)
+	{
+		printf("WARNING: plugin %s does not export the GetPintVersion() function. Please add it and recompile. Look up DECLARE_PINT_EXPORTS for details.\n", filename);
+		UnloadLibrary(LibHandle);
+		return null;
+	}
+
+	const udword PintVersion = (versionCheck)();
+	if(PintVersion != PINT_VERSION)
+	{
+		printf("WARNING: plugin %s uses an old incompatible interface (version %d). Please recompile it.\n", filename, PintVersion);
+		UnloadLibrary(LibHandle);
+		return null;
+	}
+
 	GetPintPlugin func = (GetPintPlugin)BindSymbol(LibHandle, "GetPintPlugin");
 	if(!func)
 	{
@@ -577,6 +536,8 @@ static PintPlugin* LoadPlugIn(const char* filename)
 	return (func)();
 }
 
+void SetupOverride(PINT_WORLD_CREATE& desc);
+
 static bool InitAll(PhysicsTest* test)
 {
 	const Point GravityFromUI = UI_GetGravity();
@@ -584,6 +545,7 @@ static bool InitAll(PhysicsTest* test)
 	PINT_WORLD_CREATE Desc;
 //	Desc.mGravity	= gDefaultGravity;
 	Desc.mGravity	= GravityFromUI;
+	SetupOverride(Desc);
 
 	if(test)
 	{
@@ -784,11 +746,10 @@ static void ResetTimers()
 
 	if(gCandidateTest)
 	{
-#ifdef PEEL_PUBLIC_BUILD
+#if PEEL_PUBLIC_BUILD
 		if(gCandidateTest->IsPrivate())
 		{
-			gDisplayMessage = true;
-			gDisplayMessageType = 1;
+			StartDisplayMessage(PRIVATE_BUILD);
 		}
 		else
 #endif
@@ -967,6 +928,10 @@ static void KeyboardCallback(unsigned char key, int x, int y, bool down)
 		case 's':
 		case 'S':
 			TestCSVExport();
+			break;
+		case 't':
+		case 'T':
+			gTakeScreenshot = true;
 			break;
 		case 'w':
 		case 'W':
@@ -1204,20 +1169,8 @@ static void PrintTimings()
 		}
 	}
 
-	if(gDisplayMessage)
-	{
-		gDisplayMessage = false;
-		gDisplayMessageDelay = 1.0f;
-	}
-	if(gDisplayMessageDelay>0.0f)
-	{
-		y -= TextScale * 2.0f;
-		gTexter.setColor(1.0f, 0.0f, 0.0f, 1.0f);
-		if(gDisplayMessageType==0)
-			gTexter.print(0.0f, y, TextScale, "Saving results...");
-		else
-			gTexter.print(0.0f, y, TextScale, "This private test is disabled in public builds.");
-	}
+	y = DisplayMessage(gTexter, y, TextScale);
+
 	gTexter.setColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
@@ -1440,17 +1393,19 @@ float ComputeConstantScale(const Point& pos, const Matrix4x4& view, const Matrix
 	SetupModelViewMatrix();
 	gWireframePass = true;
 	SetMainColor(gWireColor);
+	const PintRenderPass renderPass = PINT_RENDER_PASS_WIREFRAME_OVERLAY;
 	FOR_EACH_ENGINE(i)
 	{
 		if(gEngines[i].mEnabled && gEngines[i].mSupportsCurrentTest)
 		{
 			ASSERT(gEngines[i].mEngine);
 			Pint* Engine = gEngines[i].mEngine;
-			gPintRender->StartRender(gEngines[i].mEngine, &gDefaultControlInterface->mSelMan, PINT_RENDER_PASS_WIREFRAME_OVERLAY);
-				Engine->Render(*gPintRender, PINT_RENDER_PASS_WIREFRAME_OVERLAY);
+			gPintRender->StartRender(gEngines[i].mEngine, &gDefaultControlInterface->mSelMan, renderPass);
+				Engine->Render(*gPintRender, renderPass);
 			gPintRender->EndRender();
 		}
 	}
+
 	gWireframePass = false;
 	SetCameraNearClip(CurrentNearClip);
 	SetupProjectionMatrix();
@@ -1610,6 +1565,14 @@ void SetRectangleSelection(sdword x0, sdword x1, sdword y0, sdword y1)
 	gRectSelY1 = y1;
 }
 
+void RenderScreenQuad()
+{
+	SPY_ZONE("ScreenQuadMode shader")
+	ScreenQuadMode*	SQM = GetCurrentScreenQuadMode();
+	if(SQM)
+		SQM->Apply(gScreenWidth, gScreenHeight);
+}
+
 static udword gLastTime = 0;
 //extern udword gNbRenderedVerts;
 static void RenderCallback()
@@ -1631,7 +1594,7 @@ static void RenderCallback()
 	if(!gScreenWidth || !gScreenHeight)
 		return;
 
-#ifdef PEEL_USE_SPY
+#if PEEL_USE_SPY
 	{
 		Spy::Zone Spy_RenderCallback("RenderCallback");
 #endif
@@ -1679,19 +1642,16 @@ static void RenderCallback()
 	udword ElapsedTime = CurrentTime - gLastTime;
 	gLastTime = CurrentTime;
 	const float Delta = float(ElapsedTime)*0.001f;
-	if(gDisplayMessageDelay>0.0f)
-	{
-		gDisplayMessageDelay -= Delta;
-		if(gDisplayMessageDelay<0.0f)
-			gDisplayMessageDelay = 0.0f;
-	}
+	UpdateDisplayMessage(Delta);
 
 	if(!gMenuIsVisible)
 	{
 		SPY_ZONE("Simulate")
 
+		const float dt = gTimestep;
+
 		for(udword i=0;i<gNbSimulateCallsPerFrame;i++)
-			Simulate(gTimestep, gProfilingUnits, gUserProfilingMode, gRunningTest, gNbEngines , gEngines, gRandomizeOrder, gPaused, gTrashCache);
+			Simulate(dt, gProfilingUnits, gUserProfilingMode, gRunningTest, gNbEngines , gEngines, gRandomizeOrder, gPaused, gTrashCache);
 	}
 
 //	RunRaytractingTest();
@@ -1713,7 +1673,9 @@ static void RenderCallback()
 			MoveCameraLeft(Delta);
 	}
 
-	StartFrame_MSAA();
+	const bool renderModelMSAA = gCurrentRenderModel->SupportsMSAA();
+	if(renderModelMSAA)
+		StartFrame_MSAA();
 
 	if(gMenuIsVisible)
 	{
@@ -1723,10 +1685,8 @@ static void RenderCallback()
 	}
 	else
 	{
-		SPY_ZONE("ScreenQuadMode shader")
-		ScreenQuadMode*	SQM = GetCurrentScreenQuadMode();
-		if(SQM)
-			SQM->Apply(gScreenWidth, gScreenHeight);
+		if(gCurrentRenderModel->SupportsScreenQuad())
+			RenderScreenQuad();
 	}
 
 	// This position is better for object placement tool (or is it really?)
@@ -1761,10 +1721,15 @@ static void RenderCallback()
 
 			DrawTestDebugInfo();
 
-		// Render wireframe overlay first, to avoid issues with transparent objects
-		RenderWireframeOverlay();
+		if(gCurrentRenderModel->SupportsWireframeOverlay())
+		{
+			// Render wireframe overlay first, to avoid issues with transparent objects
+			RenderWireframeOverlay();
+		}
 		{
 			glLineWidth(0.5f);
+			glGetError();	// The previous glLineWidth() causes an error ("invalid value") after a driver update, although rendering looks fine.
+
 			SetUserDefinedPolygonMode();
 		}
 
@@ -1858,7 +1823,10 @@ static void RenderCallback()
 		glDisable(GL_TEXTURE_2D);
 	}
 
-	EndFrame_MSAA();
+	if(renderModelMSAA)
+		EndFrame_MSAA();
+
+	//SaveScreenshotToFile("d:/screenshot.tga", gScreenWidth, gScreenHeight, true);
 
 	if(!gMenuIsVisible && gRoundCorners)
 		DrawRoundCorners(gScreenWidth, gScreenHeight, gRoundCornersSize);
@@ -1899,7 +1867,7 @@ static void RenderCallback()
 							if(CurrentWidth!=gWidth || CurrentHeight!=gHeight)
 							{
 								GLTexture::ReleaseTexture(gTexID);
-								gTexID = 0;
+								ASSERT(gTexID==0);
 							}
 						}
 
@@ -2038,6 +2006,18 @@ static void RenderCallback()
 			glutxSwapBuffers();
 		}
 
+	//SaveScreenshotToFile("d:/screenshot.tga", gScreenWidth, gScreenHeight, false);
+		if(gTakeScreenshot)
+		{
+			gTakeScreenshot = false;
+			const char* Filename = GetFilenameForExport("tga", "screenshots.txt");
+			if(Filename)
+			{
+				SaveScreenshotToFile(Filename, gScreenWidth, gScreenHeight, false);
+				StartDisplayMessage(SAVING_SCREENSHOT);
+			}
+		}
+
 		{
 			SPY_ZONE("glutxReportErrors")
 			glutxReportErrors();
@@ -2058,7 +2038,7 @@ static void RenderCallback()
 		RecordCameraPose();
 	}
 
-#ifdef PEEL_USE_SPY
+#if PEEL_USE_SPY
 	}
 	Spy::Sync();
 #endif
@@ -2073,6 +2053,8 @@ static void ReshapeCallback(int width, int height)
 	gScreenWidth = width;
 	gScreenHeight = height;
 	Resize_MSAA();
+	if(gCurrentRenderModel)
+		gCurrentRenderModel->Resize(width, height);
 }
 
 static void IdleCallback()
@@ -2181,7 +2163,8 @@ static void gCleanup()
 
 	ReleasePEELMenuBar();
 	PEEL_ReleaseThreads();
-#ifdef PEEL_USE_SPY
+	ReleaseRock();
+#if PEEL_USE_SPY
 	Spy::Close();
 #endif
 	PEEL_GlobalClose();
@@ -2214,6 +2197,8 @@ static char*  gFolders[] = {
 	"../../../Demo/PEEL/Media/#VehicleData/%s",
 	"../../../Demo/PEEL/Media/#Vehicles/%s",
 	"../../../Demo/PEEL/Media/NutsAndBolts/%s",
+	"../../../Demo/PEEL/Media/MuJoCoMenagerie/%s",
+	"../../../Demo/PEEL/Media/Screenshots/%s",
 	"../../../Demo/PEEL/Media/Zcb/%s",
 	"../../../Media/%s",
 	"../../../Media/#Private/Customers/%s",
@@ -2224,6 +2209,8 @@ static char*  gFolders[] = {
 	"../../../Media/#VehicleData/%s",
 	"../../../Media/#Vehicles/%s",
 	"../../../Media/NutsAndBolts/%s",
+	"../../../Media/MuJoCoMenagerie/%s",
+	"../../../Media/Screenshots/%s",
 	"../../../Media/Zcb/%s",
 	"../../../Excel/%s",
 	"../../../Private/Bruneton/%s",
@@ -2547,6 +2534,7 @@ static void SetBestRenderMode();
 int PEEL_main(int argc, char** argv)
 {
 	initFoundation();
+	InitRock();
 	PEEL_InitThreads();
 
 /*	if(0)
@@ -2578,7 +2566,7 @@ int PEEL_main(int argc, char** argv)
 		}
 	}
 
-#ifdef PEEL_USE_SPY
+#if PEEL_USE_SPY
 	Spy::Init();
 #endif
 
@@ -3030,6 +3018,7 @@ static IceEditBox*	gEditBox_FrameSize = null;
 static IceCheckBox*	gCheckBox_Render = null;
 static IceCheckBox*	gCheckBox_Wireframe = null;
 static IceCheckBox*	gCheckBox_WireframeOverlay = null;
+static IceCheckBox*	gCheckBox_ShowHiddenWire = null;
 static IceCheckBox*	gCheckBox_GLFinish = null;
 
 static IceCheckBox*	gCheckBox_RenderSun = null;
@@ -3939,29 +3928,10 @@ static void CreateRenderTab(IceWindow* tab)
 	gCheckBox_Render = gGUIHelper.CreateCheckBox(tab, 0, 4, y, 80, 20, "Render", gMainGUI, gRenderEnabled, Render::Lambda, null);
 //	y += YStep;
 
-	struct Wireframe{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gWireframeEnabled = checked; }};
-	gCheckBox_Wireframe = gGUIHelper.CreateCheckBox(tab, 0, 4+100, y, 80, 20, "Wireframe", gMainGUI, gWireframeEnabled, Wireframe::Lambda, null);
-//	y += YStep;
-
-	struct WireframeOverlay{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gWireframeOverlayEnabled = checked; }};
-	gCheckBox_WireframeOverlay = gGUIHelper.CreateCheckBox(tab, 0, 4+200, y, 80, 20, "Overlay", gMainGUI, gWireframeOverlayEnabled, WireframeOverlay::Lambda, null);
-
 	struct GLFinish{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gGLFinish = checked; }};
-	gCheckBox_GLFinish = gGUIHelper.CreateCheckBox(tab, 0, 4+300, y, 80, 20, "GLFinish", gMainGUI, gGLFinish, GLFinish::Lambda, null);
+	gCheckBox_GLFinish = gGUIHelper.CreateCheckBox(tab, 0, 4+70, y, 80, 20, "GLFinish", gMainGUI, gGLFinish, GLFinish::Lambda, null);
+
 	y += YStep;
-
-	{
-	const udword OffsetX2 = 0;
-	gGUIHelper.CreateLabel(tab, 4+OffsetX2, y+LabelOffsetY, 90, 20, "Wireframe overlay:", gMainGUI);
-	gEditBox_WireframeOverlayCoeff = gGUIHelper.CreateEditBox(tab, MAIN_GUI_WIREFRAME_OVERLAY_COEFF, 4+OffsetX+OffsetX2, y, EditBoxWidth, 20, gGUIHelper.Convert(gWireframeOverlayCoeff), gMainGUI, EDITBOX_FLOAT_POSITIVE, gEBCallback, gTooltip_WireframeOverlayCoeff);
-	}
-
-	{
-	const udword LocalLabelWidth = 130;
-	const udword OffsetX2 = 200;
-	gGUIHelper.CreateLabel(tab, 4+OffsetX2, y+LabelOffsetY, LocalLabelWidth, 20, "Convex edges threshold:", gMainGUI);
-	gEditBox_ConvexEdgesThreshold = gGUIHelper.CreateEditBox(tab, MAIN_GUI_CONVEX_EDGES_THRESHOLD, 4+LocalLabelWidth+OffsetX2, y, EditBoxWidth, 20, gGUIHelper.Convert(gConvexEdgesThreshold), gMainGUI, EDITBOX_FLOAT_POSITIVE, gEBCallback, null/*gTooltip_WireframeOverlayCoeff*/);
-	}
 
 	y += YStep;
 
@@ -3973,9 +3943,35 @@ static void CreateRenderTab(IceWindow* tab)
 	y += YStep;
 
 	{
-		sdword y2 = 10;
-		gGUIHelper.CreateButton(tab, COLOR_PICKER_WIRE_COLOR, 300, 50, 130, 20, "Change wire color", gMainGUI, gColorPickerButtonCallback, null, "Change wireframe color");
-		y2 += 30;
+		const udword LocalLabelWidth = 130;
+		const sdword WireX = 260;
+		sdword WireY = 10;
+
+		struct Wireframe{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gWireframeEnabled = checked; }};
+		gCheckBox_Wireframe = gGUIHelper.CreateCheckBox(tab, 0, 4+WireX, WireY, 80, 20, "Wireframe", gMainGUI, gWireframeEnabled, Wireframe::Lambda, null);
+	//	y += YStep;
+
+		struct WireframeOverlay{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gWireframeOverlayEnabled = checked; }};
+		gCheckBox_WireframeOverlay = gGUIHelper.CreateCheckBox(tab, 0, 4+WireX+100, WireY, 80, 20, "Overlay", gMainGUI, gWireframeOverlayEnabled, WireframeOverlay::Lambda, null);
+
+		WireY += YStep;
+
+		struct ShowHiddenWire{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gShowHiddenWire = checked; }};
+		gCheckBox_ShowHiddenWire = gGUIHelper.CreateCheckBox(tab, 0, 4+WireX, WireY, 120, 20, "Show hidden wire", gMainGUI, gShowHiddenWire, ShowHiddenWire::Lambda, null);
+
+		WireY += YStep;
+
+		gGUIHelper.CreateLabel(tab, 4+WireX, WireY+LabelOffsetY, LocalLabelWidth, 20, "Wireframe overlay:", gMainGUI);
+		gEditBox_WireframeOverlayCoeff = gGUIHelper.CreateEditBox(tab, MAIN_GUI_WIREFRAME_OVERLAY_COEFF, 4+LocalLabelWidth+WireX, WireY, EditBoxWidth, 20, gGUIHelper.Convert(gWireframeOverlayCoeff), gMainGUI, EDITBOX_FLOAT_POSITIVE, gEBCallback, gTooltip_WireframeOverlayCoeff);
+
+		WireY += YStep;
+
+		gGUIHelper.CreateLabel(tab, 4+WireX, WireY+LabelOffsetY, LocalLabelWidth, 20, "Convex edges threshold:", gMainGUI);
+		gEditBox_ConvexEdgesThreshold = gGUIHelper.CreateEditBox(tab, MAIN_GUI_CONVEX_EDGES_THRESHOLD, 4+LocalLabelWidth+WireX, WireY, EditBoxWidth, 20, gGUIHelper.Convert(gConvexEdgesThreshold), gMainGUI, EDITBOX_FLOAT_POSITIVE, gEBCallback, null/*gTooltip_WireframeOverlayCoeff*/);
+
+		WireY += YStep;
+
+		gGUIHelper.CreateButton(tab, COLOR_PICKER_WIRE_COLOR, WireX, WireY, 130, 20, "Change wire color", gMainGUI, gColorPickerButtonCallback, null, "Change wireframe color");
 	}
 
 /*	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Wireframe overlay:", gMainGUI);
@@ -4008,7 +4004,7 @@ static void CreateRenderTab(IceWindow* tab)
 		glFogfv(GL_FOG_COLOR, &FogColor.x);
 	}*/
 
-#ifdef PEEL_USE_MSAA
+#if PEEL_USE_MSAA
 	{
 //		y += YStep;
 		gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "MSAA:", gMainGUI);
@@ -4032,7 +4028,7 @@ static void CreateRenderTab(IceWindow* tab)
 //		y += YStep;
 	}
 
-	const udword Height = 200;
+	const udword Height = 270;
 	y += YStep*2;
 	const sdword x = 16;
 
@@ -4042,7 +4038,7 @@ static void CreateRenderTab(IceWindow* tab)
 		WD.mParent	= tab;
 		WD.mX		= x;
 		WD.mY		= y+20;
-		WD.mWidth	= 320;
+		WD.mWidth	= 420;
 		WD.mHeight	= Height;
 		WD.mType	= WINDOW_DIALOG;
 //		WD.mStyle	= WSTYLE_STATIC_EDGES;
@@ -4057,7 +4053,7 @@ static void CreateRenderTab(IceWindow* tab)
 	}
 
 	{
-		IceEditBox* tmp = gGUIHelper.CreateEditBox(tab, MAIN_GUI_DUMMY, 4, y, 350, 230, "===== Render model options =====", gMainGUI, EDITBOX_TEXT, null);
+		IceEditBox* tmp = gGUIHelper.CreateEditBox(tab, MAIN_GUI_DUMMY, 4, y, 450, 300, "===== Render model options =====", gMainGUI, EDITBOX_TEXT, null);
 		tmp->SetReadOnly(true);
 	}
 
@@ -4113,42 +4109,44 @@ static void CreateScreenQuadTab(IceWindow* tab)
 
 static void CreateSunTab(IceWindow* tab)
 {
+	const sdword EditBoxX = 120;
+	const sdword LabelWidth = 110;
 	sdword y = 4;
 
 	struct RenderSun{ static void Lambda(const IceCheckBox& check_box, bool checked, void* user_data)	{ gRenderSunEnabled = checked; }};
 	gCheckBox_RenderSun = gGUIHelper.CreateCheckBox(tab, 0, 4, y, 80, 20, "Render sun", gMainGUI, gRenderSunEnabled, RenderSun::Lambda, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Phi:", gMainGUI);
-	gEditBox_SunPhi = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SUN_PHI, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gSunPhi), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Phi:", gMainGUI);
+	gEditBox_SunPhi = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SUN_PHI, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gSunPhi), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Theta:", gMainGUI);
-	gEditBox_SunTheta = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SUN_THETA, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gSunTheta), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Theta:", gMainGUI);
+	gEditBox_SunTheta = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SUN_THETA, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gSunTheta), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Intensity:", gMainGUI);
-	gEditBox_SunIntensity = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SUN_INTENSITY, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gSunIntensity), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Intensity:", gMainGUI);
+	gEditBox_SunIntensity = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SUN_INTENSITY, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gSunIntensity), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Rayleigh multiplier:", gMainGUI);
-	gEditBox_RayleighMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_RAYLEIGH_MULTIPLIER, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gRayleighMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Rayleigh multiplier:", gMainGUI);
+	gEditBox_RayleighMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_RAYLEIGH_MULTIPLIER, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gRayleighMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Mie multiplier:", gMainGUI);
-	gEditBox_MieMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_MIE_MULTIPLIER, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gMieMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Mie multiplier:", gMainGUI);
+	gEditBox_MieMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_MIE_MULTIPLIER, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gMieMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Scattering multiplier:", gMainGUI);
-	gEditBox_ScatteringMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SCATTERING_MULTIPLIER, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gScatteringMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Scattering multiplier:", gMainGUI);
+	gEditBox_ScatteringMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_SCATTERING_MULTIPLIER, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gScatteringMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "Extinction multiplier:", gMainGUI);
-	gEditBox_ExtinctionMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_EXTINCTION_MULTIPLIER, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gExtinctionMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "Extinction multiplier:", gMainGUI);
+	gEditBox_ExtinctionMultiplier = gGUIHelper.CreateEditBox(tab, MAIN_GUI_EXTINCTION_MULTIPLIER, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gExtinctionMultiplier), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
-	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, 90, 20, "HGg:", gMainGUI);
-	gEditBox_HGg = gGUIHelper.CreateEditBox(tab, MAIN_GUI_HG, 4+OffsetX, y, EditBoxWidth, 20, gGUIHelper.Convert(gHGg), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
+	gGUIHelper.CreateLabel(tab, 4, y+LabelOffsetY, LabelWidth, 20, "HGg:", gMainGUI);
+	gEditBox_HGg = gGUIHelper.CreateEditBox(tab, MAIN_GUI_HG, EditBoxX, y, EditBoxWidth, 20, gGUIHelper.Convert(gHGg), gMainGUI, EDITBOX_FLOAT, gEBCallback, null);
 	y += YStep;
 
 	tab->SetVisible(false);
@@ -4442,6 +4440,7 @@ static void PEEL_CloseGUI()
 	gCheckBox_RenderSun = null;
 	gCheckBox_Wireframe = null;
 	gCheckBox_WireframeOverlay = null;
+	gCheckBox_ShowHiddenWire = null;
 	gCheckBox_GLFinish = null;
 
 	gEditBox_WireframeOverlayCoeff = null;
@@ -4486,6 +4485,7 @@ static void SetBestRenderMode()
 {
 	// Must be done after initializing the UI
 	int index = RENDER_MODEL_SIMPLE_SHADOWS;
+//index = RENDER_MODEL_LEARN;
 	if(!SelectRenderModel(index))
 	{
 		index = RENDER_MODEL_SIMPLE_SHADER_2;
@@ -4576,6 +4576,31 @@ void TestCSVExport()
 	}
 
 	fclose(globalFile);
-	gDisplayMessage = true;
-	gDisplayMessageType = 0;
+
+	StartDisplayMessage(SAVING_RESULTS);
+}
+
+void AccumCSVExport(FILE* globalFile, udword divider, const char* name)
+{
+	const udword NbFrames = gFrameNb<=MAX_NB_RECORDED_FRAMES ? gFrameNb : MAX_NB_RECORDED_FRAMES;
+
+	for(udword b=0;b<gNbEngines;b++)
+	{
+		if(!gEngines[b].mEnabled || !gEngines[b].mSupportsCurrentTest || !(gEngines[b].mEngine->GetFlags() & PINT_IS_ACTIVE))
+			continue;
+
+		if(gCommaSeparator)
+			fprintf_s(globalFile, "%s, ", name);
+		else
+			fprintf_s(globalFile, "%s; ", name);
+
+		for(udword i=0;i<NbFrames;i++)
+		{
+			if(gCommaSeparator)
+				fprintf_s(globalFile, "%d, ", gEngines[b].mTiming.mRecorded[i].mUsedMemory/divider);
+			else
+				fprintf_s(globalFile, "%d; ", gEngines[b].mTiming.mRecorded[i].mUsedMemory/divider);
+		}
+		fprintf_s(globalFile, "\n");
+	}
 }

@@ -12,7 +12,7 @@
 #include "PINT_CommonShapes.h"
 #include "PINT_CommonPhysX3_Defines.h"
 
-#include "../Pint.h"
+#include "../PEEL/Pint.h"
 #include "PINT_CommonPhysX3_Base.h"
 #include "PINT_CommonPhysX3_Error.h"
 #include "PINT_CommonPhysX3_Allocator.h"
@@ -23,22 +23,16 @@
 #include "PINT_CommonPhysX3_Joint.h"
 #include "PINT_CommonPhysX3_Mesh.h"
 #include "PINT_CommonPhysX3_FilterShader.h"
+#include "PINT_CommonPhysX3_DebugViz.h"
+#include "PINT_CommonPhysX_FoundationAPI.h"
+#include "PINT_CommonPhysX_Names.h"
 
-#ifdef PHYSX_NEW_PUBLIC_API
-	#include "foundation/PxHashMap.h"
-	#include "foundation/PxHashSet.h"
-	#include "foundation/PxArray.h"
-	namespace ps = physx;
-	#define _hashset	physx::PxHashSet
-	#define _array		physx::PxArray
-#else
-	#include "PsHashMap.h"
-	#include "PsHashSet.h"
-	#include "PsArray.h"
-	namespace ps = physx::shdfnd;
-	#define _hashset	ps::HashSet
-	#define _array		ps::Array
-#endif
+#include <Core/RockHashMap.h>
+
+	inline_ u32 ComputeHash(const PintActorHandle p)
+	{
+		return Rock::ComputeHash64(uint64_t(p));
+	}
 
 #ifdef PHYSX_SUPPORT_CHARACTERS2
 	#include "PINT_CommonPhysX3_CCT.h"
@@ -150,50 +144,60 @@
 			if(index==0)
 				return "Single threaded";
 			if(index==1)
-				return "1 main + 2 worker threads";
+				return "1 main + 1 worker thread";
 			if(index==2)
-				return "1 main + 3 worker threads";
+				return "1 main + 2 worker threads";
 			if(index==3)
-				return "1 main + 4 worker threads";
+				return "1 main + 3 worker threads";
 			if(index==4)
-				return "1 main + 8 worker threads";
+				return "1 main + 4 worker threads";
 			if(index==5)
-				return "1 main + 12 worker threads";
+				return "1 main + 8 worker threads";
 			if(index==6)
+				return "1 main + 12 worker threads";
+			if(index==7)
 				return "1 main + 15 worker threads";
+			return null;
+		}
+
+		inline_	udword	ThreadIndexToNbThreads(udword index)	const
+		{
+			if(index==0)
+				return 0;	// "Single threaded"
+			if(index==1)
+				return 1;	// "1 main + 1 worker thread"
+			if(index==2)
+				return 2;	// "1 main + 2 worker threads"
+			if(index==3)
+				return 3;	// "1 main + 3 worker threads"
+			if(index==4)
+				return 4;	// "1 main + 4 worker threads"
+			if(index==5)
+				return 8;	// "1 main + 8 worker threads"
+			if(index==6)
+				return 12;	// "1 main + 12 worker threads"
+			if(index==7)
+				return 15;	// "1 main + 15 worker threads"
 			return null;
 		}
 
 		inline_	udword	NbThreadsToThreadIndex(udword nb_threads)	const
 		{
 			if(nb_threads==0 || nb_threads==1)
+				return 0;	// "Single threaded"
+			/*if(nb_threads==0)
 				return 0;
+			if(nb_threads==1)
+				return 1;*/
 			if(nb_threads==2)
-				return 2;
+				return 2;		// "1 main + 2 worker threads"
 			if(nb_threads<=4)
-				return 3;
+				return 4;		// "1 main + 4 worker threads"
 			if(nb_threads<=8)
-				return 4;
-			return 4;	// Limited to 8 threads for now
-		}
-
-		inline_	udword	ThreadIndexToNbThreads(udword index)	const
-		{
-			if(index==0)
-				return 0;
-			if(index==1)
-				return 2;
-			if(index==2)
-				return 3;
-			if(index==3)
-				return 4;
-			if(index==4)
-				return 8;
-			if(index==5)
-				return 12;
-			if(index==6)
-				return 15;
-			return null;
+				return 5;		// "1 main + 8 worker threads"
+			if(nb_threads<=12)
+				return 6;		// "1 main + 12 worker threads"
+			return 7;			// "1 main + 15 worker threads"
 		}
 
 #if PHYSX_SUPPORT_SCRATCH_BUFFER
@@ -204,6 +208,10 @@
 		udword							mMBPSubdivLevel;
 		float							mMBPRange;
 #endif
+#if PHYSX_SUPPORT_CPU_DISPATCHER_MODE
+		PxDefaultCpuDispatcherWaitForWorkMode::Enum		mCPUDispatcherMode;
+#endif
+		bool							mGroundPlane;
 		bool							mEnableCCD;
 #if PHYSX_SUPPORT_ANGULAR_CCD
 		bool							mEnableAngularCCD;
@@ -217,6 +225,9 @@
 #if PHYSX_SUPPORT_TIGHT_CONVEX_BOUNDS
 		bool							mUseTightConvexBounds;
 #endif
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+		bool							mUseConvexCoreCylinders;
+#endif
 		bool							mPCM;
 #ifdef PHYSX_SUPPORT_SSE_FLAG
 		bool							mEnableSSE;
@@ -227,14 +238,18 @@
 		bool							mEnableContactNotif;
 #endif
 		bool							mFlushSimulation;
+		bool							mEnhancedDeterminism;
 		bool							mUsePVD;
 		bool							mUseFullPvdConnection;
-#ifdef PHYSX_SUPPORT_GPU
+#if PHYSX_SUPPORT_GPU
 		bool							mUseGPU;
 		inline_	PxConvexFlags			GetConvexFlags()	const
 		{
-			return mUseGPU ? (PxConvexFlag::eCOMPUTE_CONVEX|PxConvexFlag::eGPU_COMPATIBLE) : PxConvexFlag::eCOMPUTE_CONVEX;
+			return mUseGPU ? (PxConvexFlag::eCOMPUTE_CONVEX|PxConvexFlag_eGPU_COMPATIBLE) : PxConvexFlag::eCOMPUTE_CONVEX;
 		}
+	#if PHYSX_SUPPORT_DIRECT_GPU
+		bool							mUseDirectGPU;
+	#endif
 #else
 		inline_	PxConvexFlags			GetConvexFlags()	const
 		{
@@ -247,14 +262,23 @@
 #if PHYSX_SUPPORT_CONTACT_NOTIFICATIONS
 		float							mContactNotifThreshold;
 #endif
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+		float							mSDFSpacing;
+#endif
 #if PHYSX_SUPPORT_SUBSTEPS
 		udword							mNbSubsteps;
 #endif
 
 		// Dynamics
+		udword							mSolverBatchSize;
 		float							mMaxBiasCoeff;
 		float							mDefaultStaticFriction;
 		float							mDefaultDynamicFriction;
+		float							mDefaultRestitution;
+#if PHYSX_SUPPORT_COMPLIANT_CONTACTS
+		float							mDefaultContactStiffness;
+		float							mDefaultContactDamping;
+#endif
 		float							mFrictionOffsetThreshold;
 #if PHYSX_SUPPORT_TORSION_FRICTION
 		float							mTorsionalPatchRadius;
@@ -267,10 +291,17 @@
 #if PHYSX_SUPPORT_FRICTION_EVERY_ITERATION
 		bool							mFrictionEveryIteration;
 #endif
+#if PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION
+		bool							mExternalForcesEveryIteration;
+#endif
 		bool							mDisableStrongFriction;
+#if PHYSX_SUPPORT_POINT_FRICTION
 		bool							mEnableOneDirFriction;
 		bool							mEnableTwoDirFriction;
+#endif
+#if PHYSX_SUPPORT_ADAPTIVE_FORCE
 		bool							mAdaptiveForce;
+#endif
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 		bool							mStabilization;
 #endif
@@ -307,9 +338,13 @@
 		bool							mSQBothSides;
 
 		// Joints
+#if PHYSX_SUPPORT_JOINT_PROJECTION
 		bool							mEnableJointProjection;
+#endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 //		bool							mEnableJointContactDistance;
-		bool							mUseD6Joint;
+#endif
+		bool							mUseD6Joints;
 #if PHYSX_SUPPORT_DISABLE_PREPROCESSING
 		bool							mDisablePreprocessing;
 #endif
@@ -328,7 +363,9 @@
 #ifdef PHYSX_SUPPORT_LINEAR_COEFF
 		float							mLinearCoeff;
 #endif
+#if PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE
 		udword							mLimitsContactDistance;
+#endif
 		// Articulations
 #if PHYSX_SUPPORT_ARTICULATIONS || PHYSX_SUPPORT_RCA
 		bool							mDisableArticulations;
@@ -389,7 +426,10 @@
 #if PHYSX_SUPPORT_VEHICLE_SWEEP_INFLATION
 		float							mSweepInflation;
 #endif
-
+#if PHYSX_SUPPORT_GPU
+		udword							mNbGpuPartitions;
+		udword							mGpuBuffersSizeMultiplier;
+#endif
 #if PHYSX_SUPPORT_FLUIDS
 		// Fluids
 		float							mFluidFriction;
@@ -417,8 +457,24 @@
 	class MotorData : public Allocateable
 	{
 		public:
-			MotorData();
-			~MotorData();
+			MotorData() :
+				mAxis				(PxArticulationAxis::eCOUNT),
+				mStiffness			(0.0f),
+				mDamping			(0.0f),
+				mMaxForce			(0.0f),
+				mAccelerationDrive	(false)
+			{
+			}
+
+			~MotorData()
+			{
+			}
+
+		PxArticulationAxis::Enum	mAxis;
+		float						mStiffness;
+		float						mDamping;
+		float						mMaxForce;
+		bool						mAccelerationDrive;
 	};
 
 	struct LocalShapeCreationParams
@@ -435,7 +491,7 @@
 #endif
 	{
 		public:
-											SharedPhysX(const EditableParams& params);
+											SharedPhysX(const EditableParams& params, const char* test_name);
 		virtual								~SharedPhysX();
 
 		// PxDeletionListener
@@ -449,7 +505,8 @@
 #ifndef IS_PHYSX_3_2
 		// PxQueryFilterCallback
 		virtual PxQueryHitType::Enum		preFilter(const PxFilterData& filterData, const PxShape* shape, const PxRigidActor* actor, PxHitFlags& queryFlags)	override;
-		virtual PxQueryHitType::Enum		postFilter(const PxFilterData& filterData, const PxQueryHit& hit)													override;
+		virtual PxQueryHitType::Enum		postFilter(const PxFilterData& filterData, const PxQueryHit& hit, const PxShape* shape, const PxRigidActor* actor)	/*override*/;
+		virtual PxQueryHitType::Enum		postFilter(const PxFilterData& filterData, const PxQueryHit& hit)													/*override*/;
 		//~PxQueryFilterCallback
 #endif
 		virtual	void						SetGravity(const Point& gravity)	override;
@@ -541,6 +598,7 @@
 		virtual	bool						AddRCArticulationToAggregate(PintArticHandle articulation, PintAggregateHandle aggregate)									override;
 		virtual	bool						SetRCADriveEnabled(PintActorHandle handle, bool flag)																		override;
 		virtual	bool						SetRCADriveVelocity(PintActorHandle handle, float velocity)																	override;
+		virtual	bool						SetRCADrivePosition(PintActorHandle handle, float position)																	override;
 #endif
 
 		virtual	udword						BatchRaycasts				(PintSQThreadContext context, udword nb, PintRaycastHit* dest, const PintRaycastData* raycasts)							override;
@@ -622,17 +680,20 @@
 												ASSERT(status);
 											}
 
-		inline_	PxPhysics*					GetPhysics()			{ return mPhysics;			}
-		inline_	PxCooking*					GetCooking()			{ return mCooking;			}
-		inline_	PxScene*					GetScene()				{ return mScene;			}
-		inline_	PxMaterial*					GetDefaultMaterial()	{ return mDefaultMaterial;	}
-		inline_	ActorManager&				GetActorManager()		{ return mActorManager;		}
-		inline_	const EditableParams&		GetParams()	const		{ return mParams;			}
+		inline_	PxPhysics*					GetPhysics()				{ return mPhysics;			}
+#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+		inline_	const PxCookingParams&		GetCooking()		const	{ return mCookingParams;				}
+#else
+		inline_	PxCooking&					GetCooking()				{ ASSERT(mCooking);	return *mCooking;	}
+#endif
+		inline_	PxScene*					GetScene()					{ return mScene;			}
+		inline_	PxMaterial*					GetDefaultMaterial()		{ return mDefaultMaterial;	}
+		inline_	ActorManager&				GetActorManager()			{ return mActorManager;		}
+		inline_	const EditableParams&		GetParams()	const			{ return mParams;			}
 
-//		inline_	Strings&					GetNames()				{ return mNames;			}
-				void						SetActorName(PxRigidActor* actor, const char* name)	{ SetNameT<PxRigidActor>(actor, name);	}
-				void						SetShapeName(PxShape* shape, const char* name)		{ SetNameT<PxShape>(shape, name);		}
-				void						SetJointName(PxJoint* joint, const char* name)		{ SetNameT<PxJoint>(joint, name);		}
+				void						SetActorName(PxRigidActor* actor, const char* name)	{ mNames.SetNameT<PxRigidActor>(actor, name);	}
+				void						SetShapeName(PxShape* shape, const char* name)		{ mNames.SetNameT<PxShape>(shape, name);		}
+				void						SetJointName(PxJoint* joint, const char* name)		{ mNames.SetNameT<PxJoint>(joint, name);		}
 
 		protected:
 				void						SharedUpdateFromUI();
@@ -640,7 +701,11 @@
 				PxFoundation*				mFoundation;
 				PxPhysics*					mPhysics;
 				PxScene*					mScene;
+#if PHYSX_SUPPORT_IMMEDIATE_COOKING
+				PxCookingParams				mCookingParams;
+#else
 				PxCooking*					mCooking;
+#endif
 				PxMaterial*					mDefaultMaterial;
 #ifdef PHYSX_SUPPORT_CHARACTERS
 				PxControllerManager*		mControllerManager;
@@ -679,8 +744,8 @@
 				PxMaterial*					CreateMaterial(const PINT_MATERIAL_CREATE& desc);
 //				PxConvexMesh*				CreateConvexMesh(const Point* verts, udword vertCount, PxConvexFlags flags, PintShapeRenderer* renderer);
 		// MeshManager
-		virtual	PxConvexMesh*				CreatePhysXConvex(udword nb_verts, const Point* verts, PxConvexFlags flags)	override;
-		virtual	PxTriangleMesh*				CreatePhysXMesh(const PintSurfaceInterface& surface, bool deformable)		override;
+		virtual	PxConvexMesh*				CreatePhysXConvex(udword nb_verts, const Point* verts, PxConvexFlags flags)			override;
+		virtual	PxTriangleMesh*				CreatePhysXMesh(const PintSurfaceInterface& surface, bool deformable, bool dynamic)	override;
 		//~MeshManager
 //				PxTriangleMesh*				CreateTriangleMesh(const SurfaceInterface& surface, PintShapeRenderer* renderer, bool deformable);
 
@@ -741,6 +806,7 @@
 				SharedCapsuleShapes					mCapsuleShapes;
 #if PHYSX_SUPPORT_CUSTOM_GEOMETRY
 				SharedCapsuleShapes					mCylinderShapes;
+				PtrContainer						mCylinderCBs;
 #endif
 				SharedMeshShapes					mConvexShapes;
 				SharedMeshShapes					mMeshShapes;
@@ -753,11 +819,19 @@
 		virtual	void								CreateShapes			(const PINT_OBJECT_CREATE& desc, PxRigidActor* actor, PintCollisionGroup group, const char* forced_name){}
 #else
 		private:
+				PintActorHandle						CreateGroundPlane(const PINT_OBJECT_CREATE& desc);
+#if PHYSX_SUPPORT_RCA
+				void								SetupRCAJoint(const EditableParams& params, PxArticulationJointReducedCoordinate* j, const PINT_RC_ARTICULATED_BODY_CREATE& bc);
+				PxArticulationJointReducedCoordinate*	RetrieveJointData(PintActorHandle handle, MotorData& data)	const;
+#endif
 				PxShape*							CreateSphereShape		(const PINT_SHAPE_CREATE* create, PxRigidActor* actor, const PxSphereGeometry& geometry,		const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
 				PxShape*							CreateBoxShape			(const PINT_SHAPE_CREATE* create, PxRigidActor* actor, const PxBoxGeometry& geometry,			const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
 				PxShape*							CreateCapsuleShape		(const PINT_SHAPE_CREATE* create, PxRigidActor* actor, const PxCapsuleGeometry& geometry,		const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
 #if PHYSX_SUPPORT_CUSTOM_GEOMETRY
 				PxShape*							CreateCylinderShape		(const PINT_SHAPE_CREATE* create, PxRigidActor* actor, const PxCustomGeometry& geometry,		const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
+#endif
+#if PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY
+				PxShape*							CreateConvexCoreShape	(const PINT_CYLINDER_CREATE* create, PxRigidActor* actor, const PxConvexCoreGeometry& geometry,	const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
 #endif
 				PxShape*							CreateConvexShape		(const PINT_SHAPE_CREATE* create, PxRigidActor* actor, const PxConvexMeshGeometry& geometry,	const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
 				PxShape*							CreateMeshShape			(const PINT_SHAPE_CREATE* create, PxRigidActor* actor, const PxTriangleMeshGeometry& geometry,	const PxMaterial& material, const PxTransform& local_pose, PxU16 collision_group);
@@ -786,6 +860,10 @@
 				};
 				std::vector<LocalTorque>	mLocalTorques;
 				std::vector<MotorData*>		mMotorData;
+#ifdef PHYSX_NO_USERDATA_RCA_JOINT
+				// Unfortunately some PhysX versions didn't have userData in PxArticulationJointReducedCoordinate
+				PxHashMap<PxArticulationJointReducedCoordinate*, const MotorData*>*	mJointRCA_UserData;
+#endif
 #if PHYSX_SUPPORT_GEAR_JOINT
 				std::vector<PxGearJoint*>	mGearJoints;
 #endif
@@ -793,28 +871,12 @@
 				std::vector<PxRackAndPinionJoint*>	mRackJoints;
 #endif
 #ifndef IS_PHYSX_3_2
-				_hashset<PintActorHandle>*	mInvisibles;
+				PxHashSet<PintActorHandle>*	mInvisibles;
+				//Rock::CoalescedHashSet<PintActorHandle>*	mInvisibles;
 #endif
+				DebugVizHelper				mDebugVizHelper;
 
-				Vertices					mDebugVizHelper;
-
-				Strings						mNames;
-				template<class T>
-				void						SetNameT(T* obj, const char* name)
-				{
-					if(!obj)
-						return;
-
-					if(name)
-					{
-						// Make the string persistent
-						// TODO: share strings
-						IceCore::String* S = mNames.AddString(name);
-						name = S->Get();	// Replace non-persistent ptr with persistent ptr
-					}
-
-					obj->setName(name);
-				}
+				Names						mNames;
 	};
 
 	template<class T>
@@ -849,18 +911,29 @@
 		IceWindow*				InitSharedGUI(IceWidget* parent, PintGUIHelper& helper, UICallback& callback);
 		const EditableParams&	GetEditableParams();
 		void					GetOptionsFromGUI(const char* test_name);
+		void					GetOptionsFromOverride(PintOverride* overrideParams);
 		void					CloseSharedGUI();
 		bool					IsDebugVizEnabled();
 	}
 
 	inline_	void	SetupShape(SharedPhysX& physx, const EditableParams& params, const PINT_SHAPE_CREATE* create, PxShape& shape, PxU16 collision_group, bool debug_viz_flag)
 	{
-//		shape.setFlag(PxShapeFlag::eSIMULATION_SHAPE, false);
-		shape.setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, params.mSQFlag);
+		if(create->mFlags & SHAPE_FLAGS_INACTIVE)
+		{
+			shape.setFlag(PxShapeFlag::eSIMULATION_SHAPE, false);
+			shape.setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
+			//shape.setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, params.mSQFlag);
+		}
+		else
+		{
+			//shape.setFlag(PxShapeFlag::eSIMULATION_SHAPE, true);
+			shape.setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, params.mSQFlag);
+		}
+
 		shape.setFlag(PxShapeFlag::eVISUALIZATION, debug_viz_flag);
 //		shape.setFlag(PxShapeFlag::eUSE_SWEPT_BOUNDS, gUseCCD);
-		shape.setContactOffset(params.mContactOffset);
 		shape.setRestOffset(params.mRestOffset);
+		shape.setContactOffset(params.mContactOffset);
 //		const float contactOffset = shape.getContactOffset();	// 0.02
 //		const float restOffset = shape.getRestOffset();		// 0.0
 //		printf("contactOffset: %f\n", contactOffset);

@@ -18,7 +18,8 @@ on:
 
 jobs:
   visual_studio:
-    runs-on: windows-latest
+    # Match the VS 2022 generator and use the image's CMake 3.x for PhysX 4.
+    runs-on: windows-2022
     name: Visual Studio CL
     strategy:
       fail-fast: false
@@ -27,18 +28,12 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v6
         with:
           submodules: true
-
-      - name: Add msbuild to PATH
-        uses: microsoft/setup-msbuild@v1.1
-
-      - name: Get latest CMake and ninja
-        uses: lukka/get-cmake@latest
 
       - name: Configure CMake
         run: cmake -S ${{github.workspace}} -B ${{github.workspace}}/Build/x64_vs2022 -G "Visual Studio 17 2022" -A x64
 
       - name: Build
-        run: msbuild Build\x64_vs2022\PEEL.sln /property:Configuration=${{matrix.build_type}}
+        run: cmake --build Build/x64_vs2022 --config ${{ matrix.build_type }}

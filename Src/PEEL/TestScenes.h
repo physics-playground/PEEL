@@ -31,8 +31,10 @@
 		CATEGORY_API,
 		CATEGORY_COOKING,
 		CATEGORY_BEHAVIOR,
+		CATEGORY_DETERMINISM,
 		CATEGORY_CONTACT_GENERATION,
 		CATEGORY_JOINTS_BASICS,
+		CATEGORY_JOINTS_D6_BASICS,
 		CATEGORY_JOINTS,
 		CATEGORY_JOINTS_PORTALS,
 		CATEGORY_ARTICULATIONS,
@@ -147,7 +149,7 @@
 
 		inline_	Widgets&		GetUIElements()							{ return mUIElems;				}
 		inline_	void			RegisterUIElement(IceWidget* widget)	{ mUIElems.Register(widget);	}
-				void			AddResetButton(IceWindow* parent, sdword x, sdword y, sdword width);
+				void			AddResetButton(IceWindow* parent, sdword x, sdword y, sdword width, const char* title = "Reset test");
 		private:
 				Widgets			mUIElems;
 		public:
@@ -286,11 +288,13 @@
 				PtrContainer			mRenderers;
 				PtrContainer			mTestData;
 		public:
-		inline_	void					SetDefEnv(PINT_WORLD_CREATE& desc, bool b)
+		inline_	void					SetDefEnv(PINT_WORLD_CREATE& desc, bool createDefaultEnvironment)
 										{
-											desc.mCreateDefaultEnvironment = b;
+											desc.mCreateDefaultEnvironment = createDefaultEnvironment;
 										}
 		protected:
+				IceWindow*				CreateTestWindow(sdword width, sdword height);
+				IceTabControl*			CreateTestTabControlAndResetButton(IceWindow* ui, sdword width, sdword y, udword extra_size);
 				IceTabControl*			CreateOverrideTabControl(const char* name, udword extra_size);
 	};
 

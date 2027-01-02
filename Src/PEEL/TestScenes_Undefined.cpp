@@ -7,7 +7,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
-#include "PintShapeRenderer.h"
 #include "TestScenes.h"
 #include "TestScenesHelpers.h"
 #include "PintObjectsManager.h"
@@ -27,16 +26,6 @@ START_TEST(EmptyScene, CATEGORY_UNDEFINED, gDesc_EmptyScene)
 	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
 	{
 		TestBase::GetSceneParams(desc);
-		desc.mCamera[0] = PintCameraPose(Point(30.38f, 16.45f, 31.28f), Point(-0.58f, -0.48f, -0.65f));
-		desc.mCamera[0] = PintCameraPose(Point(30.38f, 16000.45f, 31.28f), Point(-0.58f, -0.48f, -0.65f));
-		//desc.mCamera[0] = PintCameraPose(Point(11.19f, 0.57f, 9.77f), Point(-0.38f, -0.81f, -0.45f));
-		//desc.mCamera[0] = PintCameraPose(Point(-1524286.38f, -189248.67f, -1175734.13f), Point(0.79f, 0.16f, 0.59f));
-		//desc.mCamera[0] = PintCameraPose(Point(-1524286.38f, 5000000.0f, -1175734.13f), Point(0.79f, 0.16f, 0.59f));
-		desc.mCamera[0] = PintCameraPose(Point(30.38f, 16000.45f, 31.28f), Point(0.57f, -0.62f, 0.53f));
-		desc.mCamera[0] = PintCameraPose(Point(-1608341.13f, -3888308.50f, 5651855.00f), Point(0.09f, 0.93f, -0.36f));
-
-		desc.mCamera[0] = PintCameraPose(Point(2213434.00f, -1216752.50f, 3018044.00f), Point(0.66f, -0.32f, 0.69f));
-
 		SetDefEnv(desc, false);
 	}
 
@@ -46,6 +35,61 @@ START_TEST(EmptyScene, CATEGORY_UNDEFINED, gDesc_EmptyScene)
 	}
 
 END_TEST(EmptyScene)
+
+///////////////////////////////////////////////////////////////////////////////
+
+static const char* gDesc_EmptySceneAfterLargeRelease = "Empty scene after releasing a large amount of objects. Exposes issues in engines still parsing empty structures that should have been resized. WARNING: creates 4 million objects, takes a while.";
+
+START_TEST(EmptySceneAfterLargeRelease, CATEGORY_UNDEFINED, gDesc_EmptySceneAfterLargeRelease)
+
+	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
+	{
+		TestBase::GetSceneParams(desc);
+		SetDefEnv(desc, false);
+	}
+
+	virtual	bool	Setup(Pint& pint, const PintCaps& caps)
+	{
+		if(!caps.mSupportRigidBodySimulation)
+			return false;
+
+		const float Radius = 0.1f;
+		PINT_SPHERE_CREATE Create(Radius);
+		Create.mRenderer	= CreateSphereRenderer(Create.mRadius);
+
+		const float IncX = Radius * 3.0f;
+		float x = 0.0f;
+
+		const udword Nb = 4*1024*1024;
+
+		PintActorHandle* Objects = ICE_ALLOCATE(PintActorHandle, Nb);
+
+		printf("Creating %d objects\n", Nb);
+		for(udword i=0;i<Nb;i++)
+		{
+			//Objects[i] = CreateStaticObject(pint, &Create, Point(x, Radius, 0.0f));
+			Objects[i] = CreateDynamicObject(pint, &Create, Point(x, Radius, 0.0f));
+			x += IncX;
+		}
+
+		printf("Simulating\n");
+		pint.Update(1.0f/60.0f);
+
+		printf("Releasing %d objects\n", Nb);
+		for(udword i=0;i<Nb;i++)
+		{
+			pint._ReleaseObject(Objects[Nb-1-i]);
+		}
+
+		ICE_FREE(Objects);
+
+		printf("Simulating\n");
+		pint.Update(1.0f/60.0f);
+
+		return true;
+	}
+
+END_TEST(EmptySceneAfterLargeRelease)
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -71,7 +115,7 @@ START_TEST(DisplayConvexes, CATEGORY_UNDEFINED, gDesc_DisplayConvexes)
 			C.LoadFile(i);
 
 			PINT_CONVEX_CREATE ConvexCreate(C.mNbVerts, C.mVerts);
-			ConvexCreate.mRenderer	= CreateConvexRenderer(ConvexCreate.mNbVerts, ConvexCreate.mVerts);
+			ConvexCreate.mRenderer	= CreateRenderer(ConvexCreate);
 
 			PINT_OBJECT_CREATE ObjectDesc(&ConvexCreate);
 			ObjectDesc.mMass		= 0.0f;
@@ -85,14 +129,14 @@ END_TEST(DisplayConvexes)
 
 ///////////////////////////////////////////////////////////////////////////////
 
-static const char* gDesc_DisplayAllShapes = "Display standard shapes. This is just to test rendering options.";
+static const char* gDesc_DisplayAllShapes = "Display standard shapes. This is just to test rendering options. Note that it will only create cylinders, convex meshes and triangle meshes for plugins that do support them.";
 
 START_TEST(DisplayAllShapes, CATEGORY_UNDEFINED, gDesc_DisplayAllShapes)
 
 	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
 	{
 		TestBase::GetSceneParams(desc);
-		desc.mCamera[0] = PintCameraPose(Point(-1.62f, 5.24f, -5.53f), Point(0.60f, -0.58f, 0.54f));
+		desc.mCamera[0] = PintCameraPose(Point(-1.25f, 6.64f, -4.21f), Point(0.63f, -0.60f, 0.49f));
 		SetDefEnv(desc, true);
 	}
 
@@ -107,9 +151,6 @@ START_TEST(DisplayAllShapes, CATEGORY_UNDEFINED, gDesc_DisplayAllShapes)
 
 	virtual bool	Setup(Pint& pint, const PintCaps& caps)
 	{
-		if(!caps.mSupportConvexes || !caps.mSupportMeshes)
-			return false;
-
 		const float IncX = 3.0f;
 		float x = 2.5f;
 		{
@@ -127,7 +168,7 @@ START_TEST(DisplayAllShapes, CATEGORY_UNDEFINED, gDesc_DisplayAllShapes)
 		{
 			const float Size = 1.0f;
 			PINT_BOX_CREATE Create(Point(Size, Size, Size));
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(x, Size, 0.0f), null, "Box");
 			x += IncX;
 		}
@@ -136,22 +177,36 @@ START_TEST(DisplayAllShapes, CATEGORY_UNDEFINED, gDesc_DisplayAllShapes)
 			const float Radius = 0.5f;
 			const float HalfHeight = 0.5f;
 			PINT_CAPSULE_CREATE Create(Radius, HalfHeight);
-			Create.mRenderer	= CreateCapsuleRenderer(Radius, HalfHeight*2.0f);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(x, Radius+HalfHeight, 0.0f), null, "Capsule");
 			x += IncX;
 		}
 
+		if(caps.mSupportCylinders)
+		{
+			const float Radius = 0.5f;
+			const float HalfHeight = 0.5f;
+			PINT_CYLINDER_CREATE Create(Radius, HalfHeight);
+			Create.mRenderer	= CreateRenderer(Create);
+			CreateStaticObject(pint, &Create, Point(x, HalfHeight, 0.0f), null, "Cylinder");
+		}
+		x += IncX;
+
+		if(caps.mSupportConvexes)
 		{
 			MyConvex C;
 			C.LoadFile(2);
 
 			PINT_CONVEX_CREATE Create(C.mNbVerts, C.mVerts);
-			Create.mRenderer	= CreateConvexRenderer(Create.mNbVerts, Create.mVerts);
+			Create.mRenderer	= CreateRenderer(Create);
 
 			CreateStaticObject(pint, &Create, Point(x, 1.0f, 0.0f), null, "Convex");
-			x += IncX;
 		}
-		return CreateMeshesFromRegisteredSurfaces(pint, caps, null, null, "Mesh");
+		x += IncX;
+
+		if(caps.mSupportMeshes)
+			CreateMeshesFromRegisteredSurfaces(pint, caps, null, null, "Mesh");
+		return true;
 	}
 
 END_TEST(DisplayAllShapes)

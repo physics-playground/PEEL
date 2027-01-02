@@ -14,8 +14,15 @@ ICE_DIAG_CLANG_OFF("microsoft-include")
 ICE_DIAG_CLANG_OFF("gnu-folding-constant")
 
 #include "PxPhysicsAPI.h"
+#define PX_VEHICLE_UTIL_TELEMETRY_H
+#define PX_VEHICLE_UTIL_CONTROL_H
+#define PX_VEHICLE_UTIL_SETUP_H
+
 #include "PsFoundation.h"
 #include "PsUtilities.h"
+
+#include "PsHashSet.h"
+#include "PsHashMap.h"
 
 #include <vector>
 #include <cstdio>
@@ -28,23 +35,36 @@ using namespace physx;
 #define PHYSX_SUPPORT_CONTACT_MODIFICATIONS					1
 #define PHYSX_SUPPORT_PX_BROADPHASE_TYPE					1
 #define PHYSX_SUPPORT_PX_BROADPHASE_ABP						1
+#define PHYSX_SUPPORT_PX_BROADPHASE_PABP					0
+#define PHYSX_SUPPORT_CPU_DISPATCHER_MODE					0
+#define PHYSX_SUPPORT_CUDA_GL_INTEROP						1
 // Actors/Rigid bodies
+#define PHYSX_SUPPORT_ADAPTIVE_FORCE						1
 #define PHYSX_SUPPORT_MAX_DEPEN_VELOCITY					1
 #define PHYSX_SUPPORT_TGS									1
 #define PHYSX_SUPPORT_SUBSTEPS								1
+#define PHYSX_SUPPORT_POINT_FRICTION						1
 #define PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION				1
 #define	PHYSX_SUPPORT_FRICTION_EVERY_ITERATION				1
+#define	PHYSX_SUPPORT_EXTERNAL_FORCES_EVERY_ITERATION		0
 #define PHYSX_SUPPORT_STABILIZATION_FLAG					1
 #define	PHYSX_SUPPORT_KINE_FILTERING_MODE					1
 #define	PHYSX_SUPPORT_GYROSCOPIC_FORCES						0
+#define PHYSX_SUPPORT_SOLVER_RESIDUALS						0
+#define PHYSX_SUPPORT_COMPLIANT_CONTACTS					0
+// Aggregates
+#define	PHYSX_SUPPORT_GPU_AGGREGATES						0
 // Shapes
 #define PHYSX_SUPPORT_SHARED_SHAPES							1
 #define PHYSX_DEPRECATED_CREATE_SHAPE						1
 #define PHYSX_SUPPORT_TORSION_FRICTION						1
 #define PHYSX_SUPPORT_RIGIDACTOREX_CREATE_EXCLUSIVE_SHAPE	1
 #define PHYSX_SUPPORT_CUSTOM_GEOMETRY						0
+#define PHYSX_SUPPORT_CUSTOM_GEOMETRY_PUBLIC_MEMBERS		0
+#define PHYSX_SUPPORT_CONVEX_CORE_GEOMETRY					0
 #define PHYSX_SUPPORT_HEIGHTFIELDS							1
 #define PHYSX_SUPPORT_HEIGHTFIELD_THICKNESS					0
+#define PHYSX_SUPPORT_DIRECT_SHAPE_GET_GEOMETRY				0
 // Articulations
 #define PHYSX_SUPPORT_ARTICULATIONS							1
 #define	PHYSX_SUPPORT_DAMPING_ON_ARTICULATION_LINKS			1
@@ -52,10 +72,12 @@ using namespace physx;
 #define PHYSX_SUPPORT_RCA_CFM_SCALE							0
 #define PHYSX_SUPPORT_RCA_DOF_SCALE							0
 #define PHYSX_SUPPORT_RCA_ARMATURE							0
+#define PHYSX_SUPPORT_RCA_NEW_LIMIT_API						0
 // Convexes
 #define PHYSX_SUPPORT_USER_DEFINED_GAUSSMAP_LIMIT			1
 #define PHYSX_SUPPORT_TIGHT_CONVEX_BOUNDS					1
 // Meshes
+#define PHYSX_SUPPORT_DYNAMIC_MESHES						0
 #define PHYSX_SUPPORT_DEFORMABLE_MESHES						1
 #define PHYSX_SUPPORT_MESH_16BIT_INDICES					PxTriangleMeshFlag::e16_BIT_INDICES
 // Cooking
@@ -66,6 +88,7 @@ using namespace physx;
 #define PHYSX_SUPPORT_QUANTIZED_TREE_OPTION					0
 #define PHYSX_SUPPORT_DISABLE_ACTIVE_EDGES_PRECOMPUTE		1
 #define	PHYSX_SUPPORT_PX_MESH_BUILD_STRATEGY				0
+#define PHYSX_SUPPORT_IMMEDIATE_COOKING						0
 // Vehicles
 #define PHYSX_SUPPORT_VEHICLE_SUSPENSION_SWEEPS				1
 #define PHYSX_SUPPORT_VEHICLE_SWEEP_INFLATION				1
@@ -83,6 +106,9 @@ using namespace physx;
 #define PHYSX_SUPPORT_RACK_JOINT							1
 #define PHYSX_SUPPORT_CHAIN_JOINT							0
 #define PHYSX_SUPPORT_NEW_JOINT_TYPES						0
+#define PHYSX_SUPPORT_JOINT_PROJECTION						1
+#define PHYSX_SUPPORT_JOINT_CONTACT_DISTANCE				1
+#define PHYSX_SUPPORT_JOINT_PXTRANSFORM32					0
 // Scene queries
 #define PHYSX_SUPPORT_SQ_UPDATE_MODE						1
 #define PHYSX_DEPRECATED_DISTANCE							1
@@ -95,10 +121,15 @@ using namespace physx;
 // Fluids
 #define	PHYSX_SUPPORT_FLUIDS								0
 
-#ifdef PHYSX_SUPPORT_GPU
+#ifndef PHYSX_SUPPORT_GPU
+#	define PHYSX_SUPPORT_GPU				0
+#endif
+#define PHYSX_SUPPORT_DIRECT_GPU			0
+#define PHYSX_SUPPORT_GPU_NEW_MEMORY_CONFIG	0
+#define PHYSX_SUPPORT_GPU_AGG_MEMORY_CONFIG	0
+
+#if PHYSX_SUPPORT_GPU
 #	define BUILD_GPU_DATA				buildGPUData
-#else
-#	define BUILD_GPU_DATA
 #endif
 
 #define PHYSX_NUM_PRIMS_PER_LEAF		numPrimsPerLeaf
@@ -111,11 +142,15 @@ using namespace physx;
 
 #define PHYSX_SUPPORT_GEAR_JOINT_OLD	1
 #define PHYSX_SUPPORT_RACK_JOINT_OLD	1
+#define PHYSX_NO_USERDATA_RCA_JOINT
 
-//#define USE_RAYCASTS_API
-
-#define PxHashMap	physx::shdfnd::HashMap
-#define PxIdtQuat	PxQuat(PxIdentity)
+#define PxArray							physx::shdfnd::Array
+#define PxHashMap						physx::shdfnd::HashMap
+#define PxHashSet						physx::shdfnd::HashSet
+#define PxIdtQuat						PxQuat(PxIdentity)
+#define	PxConvexFlag_eGPU_COMPATIBLE	PxConvexFlag::eGPU_COMPATIBLE
+#define PHYSX_CREATE_AGGREGATE_PARAMS	max_size, enable_self_collision
+#define PHYSX_CONTACT_DISTANCE			contactDistance
 
 typedef PxBVHStructure		PxBVH;
 typedef PxBVHStructureDesc	PxBVHDesc;

@@ -362,6 +362,9 @@ static IceWindow* CreateUI_DoubleDominoEffect(IceWidget* parent, PintGUIHelper& 
 	struct Override{ static void Walker(const IceCheckBox& check_box, bool checked, void* user_data)
 	{
 		gCheckBox_Generic0->SetEnabled(checked);
+#if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
+		gCheckBox_Generic1->SetEnabled(checked);
+#endif
 	}};
 	ASSERT(!gCheckBox_Override);
 	gCheckBox_Override = helper.CreateCheckBox(TabWindow, 0, x, y, 200, 20, "Override main panel settings", &owner, true, Override::Walker, null);
@@ -371,6 +374,12 @@ static IceWindow* CreateUI_DoubleDominoEffect(IceWidget* parent, PintGUIHelper& 
 	ASSERT(!gCheckBox_Generic0);
 	gCheckBox_Generic0 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Enable sleeping", &owner, false, null, null);
 	y += YStep;
+
+#if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
+	ASSERT(!gCheckBox_Generic1);
+	gCheckBox_Generic1 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Improved patch friction", &owner, true, null, null);
+	y += YStep;
+#endif
 
 	return TabWindow;
 }
@@ -688,6 +697,101 @@ static IceWindow* CreateUI_JacobsLadder(IceWidget* parent, PintGUIHelper& helper
 
 ///////////////////////////////////////////////////////////////////////////////
 
+static IceWindow* CreateUI_ChainFountain(IceWidget* parent, PintGUIHelper& helper, Widgets& owner)
+{
+	IceWindow* TabWindow = CreateTabWindow(parent, owner);
+
+	sdword y = 4;
+	sdword x = 4;
+
+	struct Override{ static void ChainFountain(const IceCheckBox& check_box, bool checked, void* user_data)
+	{
+		gEditBox_Generic0->SetEnabled(checked);
+#if PHYSX_SUPPORT_TGS
+		gCheckBox_Generic0->SetEnabled(checked);
+#endif
+		gCheckBox_Generic1->SetEnabled(checked);
+		gCheckBox_Generic2->SetEnabled(checked);
+	}};
+	ASSERT(!gCheckBox_Override);
+	gCheckBox_Override = helper.CreateCheckBox(TabWindow, 0, x, y, 200, 20, "Override main panel settings", &owner, true, Override::ChainFountain, null);
+	y += YStep;
+
+#if PHYSX_SUPPORT_TGS
+	ASSERT(!gCheckBox_Generic0);
+	gCheckBox_Generic0 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Enable TGS", &owner, true, null, null);
+	y += YStep;
+#endif
+
+	ASSERT(!gCheckBox_Generic1);
+	gCheckBox_Generic1 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Speculative contacts", &owner, true, null, null);
+	y += YStep;
+
+	ASSERT(!gCheckBox_Generic2);
+	gCheckBox_Generic2 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Use D6 joints", &owner, true, null, null);
+	y += YStep;
+
+	helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "Solver iter pos:", &owner);
+	ASSERT(!gEditBox_Generic0);
+	gEditBox_Generic0 = helper.CreateEditBox(TabWindow, 0, 4+EditBoxX, y, EditBoxWidth, 20, "12", &owner, EDITBOX_INTEGER_POSITIVE, null, null);
+	y += YStep;
+
+	return TabWindow;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
+static IceWindow* CreateUI_NewtonCradle(IceWidget* parent, PintGUIHelper& helper, Widgets& owner)
+{
+	IceWindow* TabWindow = CreateTabWindow(parent, owner);
+
+	sdword y = 4;
+	sdword x = 4;
+
+	struct Override{ static void NewtonCradle(const IceCheckBox& check_box, bool checked, void* user_data)
+	{
+#if PHYSX_SUPPORT_SUBSTEPS
+		gEditBox_Generic0->SetEnabled(checked);
+#endif
+		gEditBox_Generic1->SetEnabled(checked);
+		gCheckBox_Generic0->SetEnabled(checked);
+		gCheckBox_Generic1->SetEnabled(checked);
+		gCheckBox_Generic2->SetEnabled(checked);
+	}};
+
+	ASSERT(!gCheckBox_Override);
+	gCheckBox_Override = helper.CreateCheckBox(TabWindow, 0, x, y, 200, 20, "Override main panel settings", &owner, true, Override::NewtonCradle, null);
+	y += YStep;
+
+	ASSERT(!gCheckBox_Generic0);
+	gCheckBox_Generic0 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Zero damping", &owner, true, null, null);
+	y += YStep;
+
+	ASSERT(!gCheckBox_Generic1);
+	gCheckBox_Generic1 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Zero contact offset", &owner, true, null, null);
+	y += YStep;
+
+	ASSERT(!gCheckBox_Generic2);
+	gCheckBox_Generic2 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Disable sleeping & stabilization", &owner, true, null, null);
+	y += YStep;
+
+#if PHYSX_SUPPORT_SUBSTEPS
+	helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "Nb substeps:", &owner);
+	ASSERT(!gEditBox_Generic0);
+	gEditBox_Generic0 = helper.CreateEditBox(TabWindow, 0, 4+EditBoxX, y, EditBoxWidth, 20, "16", &owner, EDITBOX_INTEGER_POSITIVE, null, null);
+	y += YStep;
+#endif
+
+	helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "Solver iter pos:", &owner);
+	ASSERT(!gEditBox_Generic1);
+	gEditBox_Generic1 = helper.CreateEditBox(TabWindow, 0, 4+EditBoxX, y, EditBoxWidth, 20, "32", &owner, EDITBOX_INTEGER_POSITIVE, null, null);
+	y += YStep;
+
+	return TabWindow;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
 /*static IceWindow* CreateUI_LimitedHingeJoint(IceWidget* parent, PintGUIHelper& helper, Widgets& owner)
 {
 	IceWindow* TabWindow = CreateTabWindow(parent, owner);
@@ -807,6 +911,62 @@ static IceWindow* CreateUI_CCD(IceWidget* parent, PintGUIHelper& helper, Widgets
 
 ///////////////////////////////////////////////////////////////////////////////
 
+static IceWindow* CreateUI_AnymalC(IceWidget* parent, PintGUIHelper& helper, Widgets& owner)
+{
+	IceWindow* TabWindow = CreateTabWindow(parent, owner);
+
+	sdword y = 4;
+	sdword x = 4;
+
+	struct Override{ static void AnymalC(const IceCheckBox& check_box, bool checked, void* user_data)
+	{
+		gEditBox_Generic0->SetEnabled(checked);
+//		gCheckBox_Generic0->SetEnabled(checked);
+	}};
+	ASSERT(!gCheckBox_Override);
+	gCheckBox_Override = helper.CreateCheckBox(TabWindow, 0, x, y, 200, 20, "Override main panel settings", &owner, true, Override::AnymalC, null);
+	y += YStep;
+
+/*	ASSERT(!gCheckBox_Generic0);
+	gCheckBox_Generic0 = helper.CreateCheckBox(TabWindow, 0, 4, y, CheckBoxWidth, 20, "Enable TGS", &owner, true, null, null);
+	y += YStep;*/
+
+	helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "Contact offset:", &owner);
+	ASSERT(!gEditBox_Generic0);
+	gEditBox_Generic0 = helper.CreateEditBox(TabWindow, 0, 4+EditBoxX, y, EditBoxWidth, 20, "0.01", &owner, EDITBOX_FLOAT_POSITIVE, null, null);
+	y += YStep;
+
+	return TabWindow;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
+static IceWindow* CreateUI_NutAndBolt(IceWidget* parent, PintGUIHelper& helper, Widgets& owner)
+{
+	IceWindow* TabWindow = CreateTabWindow(parent, owner);
+
+	sdword y = 4;
+	sdword x = 4;
+
+	struct Override{ static void NutAndBolt(const IceCheckBox& check_box, bool checked, void* user_data)
+	{
+		gEditBox_Generic0->SetEnabled(checked);
+	}};
+	ASSERT(!gCheckBox_Override);
+	gCheckBox_Override = helper.CreateCheckBox(TabWindow, 0, x, y, 200, 20, "Override main panel settings", &owner, true, Override::NutAndBolt, null);
+	y += YStep;
+
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+	helper.CreateLabel(TabWindow, 4, y+LabelOffsetY, LabelWidth, 20, "SDF spacing:", &owner);
+	ASSERT(!gEditBox_Generic0);
+	gEditBox_Generic0 = helper.CreateEditBox(TabWindow, 0, 4+EditBoxX, y, EditBoxWidth, 20, "0.005", &owner, EDITBOX_FLOAT_POSITIVE, null, null);
+	y += YStep;
+#endif
+	return TabWindow;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
 static bool IsCCDTest(const char* test_name)
 {
 	return strncmp(test_name, "CCDTest_", 8)==0;
@@ -841,6 +1001,12 @@ IceWindow* PhysXPlugIn::InitTestGUI(const char* test_name, IceWidget* parent, Pi
 	||	strcmp(test_name, "HingeJointMotorVsObstacle")==0)
 		return CreateUI_ArticulationDriveVsStaticObstacle(parent, helper, owner);
 
+	if(	strcmp(test_name, "AnymalC")==0)
+		return CreateUI_AnymalC(parent, helper, owner);
+
+	if(	strcmp(test_name, "NutAndBolt")==0)
+		return CreateUI_NutAndBolt(parent, helper, owner);
+
 	if(	strcmp(test_name, "CompoundTowerTweaked")==0)
 		return CreateUI_SolverIterPos_Substeps(parent, helper, owner, 32, 2);
 
@@ -853,7 +1019,7 @@ IceWindow* PhysXPlugIn::InitTestGUI(const char* test_name, IceWidget* parent, Pi
 	if(	strcmp(test_name, "CDStack")==0)
 		return CreateUI_SolverIterPos_Substeps(parent, helper, owner, 32, 4);
 
-	if(	strcmp(test_name, "Dzhanibekov")==0)
+	if(	strcmp(test_name, "Dzhanibekov")==0 || strcmp(test_name, "ThinRods")==0)
 		return CreateUI_Dzhanibekov(parent, helper, owner, true);
 
 	if(	strcmp(test_name, "Walker")==0)
@@ -887,7 +1053,13 @@ IceWindow* PhysXPlugIn::InitTestGUI(const char* test_name, IceWidget* parent, Pi
 	if(strcmp(test_name, "JacobsLadder")==0)
 		return CreateUI_JacobsLadder(parent, helper, owner);
 
-	if(strcmp(test_name, "AddLocalTorque")==0)
+	if(strcmp(test_name, "ChainFountain")==0)
+		return CreateUI_ChainFountain(parent, helper, owner);
+
+	if(strcmp(test_name, "NewtonCradle")==0)
+		return CreateUI_NewtonCradle(parent, helper, owner);
+
+	if(strcmp(test_name, "AddLocalTorque")==0 || strcmp(test_name, "CylinderCompounds")==0 || strcmp(test_name, "Heightfield")==0)
 		return CreateUI_AddLocalTorque(parent, helper, owner);
 
 	if(strcmp(test_name, "FixedJointsTorus")==0)
@@ -930,14 +1102,21 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 
 	struct Local
 	{
-		static void OverrideSubsteps(EditableParams& EP)
+		static void OverrideSubsteps(EditableParams& EP, IceEditBox* edit_box)
 		{
 #if PHYSX_SUPPORT_SUBSTEPS
 			udword NbSubsteps;
-			Common_GetFromEditBox(NbSubsteps, gEditBox_Generic0);
+			Common_GetFromEditBox(NbSubsteps, edit_box);
 			if(NbSubsteps>EP.mNbSubsteps)
 				EP.mNbSubsteps = NbSubsteps;
 #endif
+		}
+		static void OverrideSolverIterationCount(EditableParams& EP, IceEditBox* edit_box)
+		{
+			udword NbIters;
+			Common_GetFromEditBox(NbIters, edit_box);
+			if(NbIters>EP.mSolverIterationCountPos)
+				EP.mSolverIterationCountPos = NbIters;
 		}
 	};
 
@@ -950,6 +1129,11 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 #if PHYSX_SUPPORT_RAYCAST_CCD
 		EP.mEnableRaycastCCDStatic = gCheckBox_Generic2->IsChecked();
 		EP.mEnableRaycastCCDDynamic = gCheckBox_Generic2->IsChecked();
+#endif
+
+#if PHYSX_SUPPORT_GYROSCOPIC_FORCES
+		if(strcmp(test_name, "CCDTest_ThinRods")==0)
+			EP.mGyro = true;
 #endif
 		return;
 	}
@@ -972,12 +1156,26 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 		return;
 	}
 
-	if(	strcmp(test_name, "Dzhanibekov")==0)
+	if(	strcmp(test_name, "Dzhanibekov")==0 || strcmp(test_name, "ThinRods")==0)
 	{
 #if PHYSX_SUPPORT_GYROSCOPIC_FORCES
 		EP.mGyro = gCheckBox_Generic0->IsChecked();
 #endif
 		EP.mAngularDamping = 0.0f;
+		return;
+	}
+
+	if(	strcmp(test_name, "NutAndBolt")==0)
+	{
+#if PHYSX_SUPPORT_DYNAMIC_MESHES
+		Common_GetFromEditBox(EP.mSDFSpacing, gEditBox_Generic0, 0.0f, MAX_FLOAT);
+#endif
+		return;
+	}
+
+	if(	strcmp(test_name, "AnymalC")==0)
+	{
+		Common_GetFromEditBox(EP.mContactOffset, gEditBox_Generic0, 0.0f, MAX_FLOAT);
 		return;
 	}
 
@@ -990,6 +1188,9 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 	if(	strcmp(test_name, "DoubleDominoEffect")==0)
 	{
 		EP.mEnableSleeping = gCheckBox_Generic0->IsChecked();
+#if PHYSX_SUPPORT_IMPROVED_PATCH_FRICTION
+		EP.mImprovedPatchFriction = gCheckBox_Generic1->IsChecked();
+#endif
 		return;
 	}
 
@@ -998,7 +1199,7 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 #if PHYSX_SUPPORT_TGS
 		EP.mTGS = gCheckBox_Generic0->IsChecked();
 #endif
-		Local::OverrideSubsteps(EP);
+		Local::OverrideSubsteps(EP, gEditBox_Generic0);
 		return;
 	}
 
@@ -1019,10 +1220,7 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 
 	if(strcmp(test_name, "HighMassRatio")==0)
 	{
-		udword NbIters;
-		Common_GetFromEditBox(NbIters, gEditBox_Generic0);
-		if(NbIters>EP.mSolverIterationCountPos)
-			EP.mSolverIterationCountPos = NbIters;
+		Local::OverrideSolverIterationCount(EP, gEditBox_Generic0);
 #if PHYSX_SUPPORT_TGS
 		EP.mTGS = gCheckBox_Generic0->IsChecked();
 #endif
@@ -1053,7 +1251,7 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 
 	if(strcmp(test_name, "MultiBodyVehicle")==0)
 	{
-		Local::OverrideSubsteps(EP);
+		Local::OverrideSubsteps(EP, gEditBox_Generic0);
 		return;
 	}
 
@@ -1061,7 +1259,7 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 	||	strcmp(test_name, "Vehicle2")==0
 		)
 	{
-		Local::OverrideSubsteps(EP);
+		Local::OverrideSubsteps(EP, gEditBox_Generic0);
 		return;
 	}
 
@@ -1071,11 +1269,8 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 	||	strcmp(test_name, "CDStack")==0
 		)
 	{
-		Local::OverrideSubsteps(EP);
-		udword NbIters;
-		Common_GetFromEditBox(NbIters, gEditBox_Generic1);
-		if(NbIters>EP.mSolverIterationCountPos)
-			EP.mSolverIterationCountPos = NbIters;
+		Local::OverrideSubsteps(EP, gEditBox_Generic0);
+		Local::OverrideSolverIterationCount(EP, gEditBox_Generic1);
 		return;
 	}
 
@@ -1089,7 +1284,7 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 		return;
 	}
 
-	if(strcmp(test_name, "AddLocalTorque")==0)
+	if(strcmp(test_name, "AddLocalTorque")==0 || strcmp(test_name, "CylinderCompounds")==0 || strcmp(test_name, "Heightfield")==0)
 	{
 #if PHYSX_SUPPORT_STABILIZATION_FLAG
 		EP.mStabilization = gCheckBox_Generic1->IsChecked();
@@ -1113,10 +1308,32 @@ void PhysXPlugIn::ApplyTestUIParams(const char* test_name)
 #if PHYSX_SUPPORT_TGS
 		EP.mTGS = gCheckBox_Generic0->IsChecked();
 #endif
-		udword NbIters;
-		Common_GetFromEditBox(NbIters, gEditBox_Generic0);
-		if(NbIters>EP.mSolverIterationCountPos)
-			EP.mSolverIterationCountPos = NbIters;
+		Local::OverrideSolverIterationCount(EP, gEditBox_Generic0);
+		return;
+	}
+
+	if(strcmp(test_name, "ChainFountain")==0)
+	{
+#if PHYSX_SUPPORT_TGS
+		EP.mTGS = gCheckBox_Generic0->IsChecked();
+#endif
+		EP.mEnableAngularCCD = gCheckBox_Generic1->IsChecked();
+		EP.mUseD6Joints = gCheckBox_Generic2->IsChecked();
+
+		Local::OverrideSolverIterationCount(EP, gEditBox_Generic0);
+		return;
+	}
+
+	if(strcmp(test_name, "NewtonCradle")==0)
+	{
+		if(gCheckBox_Generic0->IsChecked())
+			EP.mLinearDamping = EP.mAngularDamping = 0.0f;
+		if(gCheckBox_Generic1->IsChecked())
+			EP.mContactOffset = 0.0f;
+		if(gCheckBox_Generic2->IsChecked())
+			EP.mEnableSleeping = EP.mStabilization = false;
+		Local::OverrideSubsteps(EP, gEditBox_Generic0);
+		Local::OverrideSolverIterationCount(EP, gEditBox_Generic1);
 		return;
 	}
 

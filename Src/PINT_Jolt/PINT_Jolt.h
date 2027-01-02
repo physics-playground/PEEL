@@ -9,8 +9,13 @@
 #ifndef PINT_JOLT_H
 #define PINT_JOLT_H
 
-#include "../Pint.h"
+#include "../PEEL/Pint.h"
 #include "../PINT_Common/PINT_CommonShapes.h"
+#include <vector>
+
+// Jolt.h must precede the rest of the Jolt headers.
+#include <Jolt/Jolt.h>
+#include <Jolt/Physics/Collision/Shape/Shape.h>
 
 	class Jolt_SceneAPI : public Pint_Scene
 	{
@@ -86,9 +91,14 @@
 
 		virtual	void				SetDisabledGroups(udword nb_groups, const PintDisabledGroups* groups)		override;
 		virtual	PintMeshHandle		CreateMeshObject(const PINT_MESH_DATA_CREATE& desc, PintMeshIndex* index)	override;
+		virtual bool					DeleteMeshObject(PintMeshHandle handle, const PintMeshIndex* index)		override;
+		virtual	PintHeightfieldHandle	CreateHeightfieldObject(const PINT_HEIGHTFIELD_DATA_CREATE& desc, PintHeightfieldData& data, PintHeightfieldIndex* index=null) override;
+		virtual	bool					DeleteHeightfieldObject(PintHeightfieldHandle handle=null, const PintHeightfieldIndex* index=null) override;
+		JPH::Ref<JPH::Shape>			CreateShape(const PINT_SHAPE_CREATE* shape_create);
 		virtual	PintActorHandle		CreateObject(const PINT_OBJECT_CREATE& desc)	override;
 		virtual	bool				ReleaseObject(PintActorHandle handle)	override;
 		virtual	PintJointHandle		CreateJoint(const PINT_JOINT_CREATE& desc)	override;
+		virtual	bool					ReleaseJoint(PintJointHandle handle) override;
 
 		virtual	bool				ResetSQFilters				()	{ return false;}
 
@@ -132,37 +142,26 @@
 
 		virtual	bool				SetDriveEnabled(PintJointHandle handle, bool flag)									override;
 		virtual	bool				SetDriveVelocity(PintJointHandle handle, const Point& linear, const Point& angular)	override;
+		virtual	bool					SetDrivePosition(PintJointHandle handle, const PR& pose)							override;
 
 		virtual	Pint_Scene*			GetSceneAPI()	override	{ return &mSceneAPI;	}
 		virtual	Pint_Actor*			GetActorAPI()	override	{ return &mActorAPI;	}
 //		virtual	Pint_Shape*			GetShapeAPI()	override	{ return &mShapeAPI;	}
 //		virtual	Pint_Joint*			GetJointAPI()	override	{ return &mJointAPI;	}
 
-		//~Pint
-
-				struct ActorData
-				{
-					void*	mBody;
-					//void*	mRenderer;
-				};
-
-		//private:
 				Jolt_SceneAPI		mSceneAPI;
 				Jolt_ActorAPI		mActorAPI;
 //				Jolt_ShapeAPI		mShapeAPI;
 //				Jolt_JointAPI		mJointAPI;
 
-				PtrContainer		mMeshes;
-				//PtrContainer		mActors;
-				Container			mActors;
+		struct CachedShape
+		{
+			PintShapeRenderer*			mRenderer;
+			PR							mLocalPose;
+			JPH::Ref<JPH::Shape>		mShape;
+		};
 
-				SharedSphereShapes	mSphereShapes;
-				SharedBoxShapes		mBoxShapes;
-				SharedCapsuleShapes	mCapsuleShapes;
-				SharedCapsuleShapes	mCylinderShapes;
-				SharedMeshShapes	mConvexShapes;
-				SharedMeshShapes	mMeshShapes;
-				SharedMeshShapes	mHeightfieldShapes;
+		std::vector<CachedShape>		mCachedShapes;
 	};
 
 	IceWindow*	Jolt_InitGUI(IceWidget* parent, PintGUIHelper& helper);
@@ -171,6 +170,6 @@
 	void		Jolt_Close();
 	JoltPint*	GetJolt();
 
-	extern "C"	__declspec(dllexport)	PintPlugin*	GetPintPlugin();
+	DECLARE_PINT_EXPORTS
 
 #endif

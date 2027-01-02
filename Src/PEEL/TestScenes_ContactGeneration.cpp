@@ -7,7 +7,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
-#include "PintShapeRenderer.h"
 #include "TestScenes.h"
 #include "TestScenesHelpers.h"
 #include "PintObjectsManager.h"
@@ -37,13 +36,13 @@ START_TEST(DynamicBoxVsLargeStaticSphere, CATEGORY_CONTACT_GENERATION, gDesc_Dyn
 
 		{
 			PINT_BOX_CREATE Create(1.0f, 1.0f, 1.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateDynamicObject(pint, &Create, Point(0.0f, Radius + 4.0f, 0.0f));
 		}
 
 		{
 			PINT_SPHERE_CREATE Create(Radius);
-			Create.mRenderer	= CreateSphereRenderer(Create.mRadius);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(0.0f, 0.0f, 0.0f));
 		}
 		return true;
@@ -72,7 +71,7 @@ START_TEST(DynamicConvexVsVeryLargeStaticSphere, CATEGORY_CONTACT_GENERATION, gD
 
 		{
 			PINT_SPHERE_CREATE Create(10000.0f);
-			Create.mRenderer	= CreateSphereRenderer(Create.mRadius);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(0.0f, -10000.0f+20.0f, 0.0f));
 		}
 
@@ -82,7 +81,7 @@ START_TEST(DynamicConvexVsVeryLargeStaticSphere, CATEGORY_CONTACT_GENERATION, gD
 			ASSERT(NbPts==16);
 
 			PINT_CONVEX_CREATE ConvexCreate(16, Pts);
-			ConvexCreate.mRenderer	= CreateConvexRenderer(16, Pts);
+			ConvexCreate.mRenderer	= CreateRenderer(ConvexCreate);
 
 			PintActorHandle Handle = CreateDynamicObject(pint, &ConvexCreate, Point(0.0f, 30.0f, 0.0f));
 			ASSERT(Handle);
@@ -114,13 +113,13 @@ START_TEST(SphereOnLargeBox, CATEGORY_CONTACT_GENERATION, gDesc_SphereOnLargeBox
 
 		{
 			PINT_BOX_CREATE Create(20.0f, 2.0f, 20.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateDynamicObject(pint, &Create, Point(0.0f, 2.0f, 0.0f));
 		}
 
 		{
 			PINT_SPHERE_CREATE Create(Radius);
-			Create.mRenderer	= CreateSphereRenderer(Create.mRadius);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateDynamicObject(pint, &Create, Point(0.0f, 8.0f, 0.0f));
 		}
 		return true;
@@ -148,13 +147,13 @@ START_TEST(BoxOnLargeBox, CATEGORY_CONTACT_GENERATION, gDesc_BoxOnLargeBox)
 
 		{
 			PINT_BOX_CREATE Create(20.0f, 2.0f, 20.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateDynamicObject(pint, &Create, Point(0.0f, 2.0f, 0.0f));
 		}
 
 		{
 			PINT_BOX_CREATE Create(4.0f, 1.0f, 1.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateDynamicObject(pint, &Create, Point(0.0f, 8.0f, 0.0f));
 		}
 		return true;
@@ -185,13 +184,13 @@ START_TEST(CapsuleOnLargeBox, CATEGORY_CONTACT_GENERATION, gDesc_CapsuleOnLargeB
 
 		{
 			PINT_BOX_CREATE Create(20.0f, 2.0f, 20.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateDynamicObject(pint, &Create, Point(0.0f, 2.0f, 0.0f));
 		}
 
 		{
 			PINT_CAPSULE_CREATE Create(Radius, HalfHeight);
-			Create.mRenderer	= CreateCapsuleRenderer(Create.mRadius, Create.mHalfHeight*2.0f);
+			Create.mRenderer	= CreateRenderer(Create);
 
 			const Quat q = ShortestRotation(Point(0.0f, 1.0f, 0.0f), Point(1.0f, 0.0f, 0.0f));
 			CreateDynamicObject(pint, &Create, Point(0.0f, 8.0f, 0.0f), &q);
@@ -200,6 +199,71 @@ START_TEST(CapsuleOnLargeBox, CATEGORY_CONTACT_GENERATION, gDesc_CapsuleOnLargeB
 	}
 
 END_TEST(CapsuleOnLargeBox)
+
+///////////////////////////////////////////////////////////////////////////////
+
+static const char* gDesc_ObjectsOnThinBox = "Objects falling on a thin (almost flat) box.";
+
+START_TEST(ObjectsOnThinBox, CATEGORY_CONTACT_GENERATION, gDesc_ObjectsOnThinBox)
+
+	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
+	{
+		TestBase::GetSceneParams(desc);
+		desc.mCamera[0] = PintCameraPose(Point(5.23f, 3.19f, 4.66f), Point(-0.52f, -0.15f, -0.84f));
+		SetDefEnv(desc, true);
+	}
+
+	virtual bool	Setup(Pint& pint, const PintCaps& caps)
+	{
+		if(!caps.mSupportRigidBodySimulation)
+			return false;
+
+		{
+			PINT_BOX_CREATE Create(20.0f, 0.001f, 20.0f);
+			Create.mRenderer	= CreateRenderer(Create);
+			CreateStaticObject(pint, &Create, Point(0.0f, 2.0f, 0.0f));
+		}
+
+		float x = -2.0f;
+		const float y = 4.0f;
+
+		{
+			PINT_SPHERE_CREATE Create(0.4f);
+			Create.mRenderer	= CreateRenderer(Create);
+			CreateDynamicObject(pint, &Create, Point(x, y, 0.0f));
+		}
+		x += 2.0f;
+		{
+			PINT_BOX_CREATE Create(0.4f, 0.4f, 0.4f);
+			Create.mRenderer	= CreateRenderer(Create);
+			CreateDynamicObject(pint, &Create, Point(x, y, 0.0f));
+		}
+		x += 2.0f;
+		{
+			const float Radius = 0.2f;
+			const float HalfHeight = 0.4f;
+			PINT_CAPSULE_CREATE Create(Radius, HalfHeight);
+			Create.mRenderer	= CreateRenderer(Create);
+
+			const Quat q = ShortestRotation(Point(0.0f, 1.0f, 0.0f), Point(1.0f, 0.0f, 0.0f));
+			CreateDynamicObject(pint, &Create, Point(x, y, 0.0f), &q);
+		}
+		x += 2.0f;
+		if(caps.mSupportConvexes)
+		{
+			MyConvex C;
+			C.LoadFile(4);
+
+			PINT_CONVEX_CREATE ConvexCreate(C.mNbVerts, C.mVerts);
+			ConvexCreate.mRenderer	= CreateRenderer(ConvexCreate);
+
+			CreateDynamicObject(pint, &ConvexCreate, Point(x, y, 0.0f));
+		}
+
+		return true;
+	}
+
+END_TEST(ObjectsOnThinBox)
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -224,13 +288,13 @@ START_TEST(ThinCapsuleOnBox, CATEGORY_CONTACT_GENERATION, gDesc_ThinCapsuleOnBox
 
 		{
 			PINT_BOX_CREATE Create(2.0f, 2.0f, 2.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(0.0f, 2.0f, 0.0f));
 		}
 
 		{
 			PINT_CAPSULE_CREATE Create(Radius, HalfHeight);
-			Create.mRenderer	= CreateCapsuleRenderer(Create.mRadius, Create.mHalfHeight*2.0f);
+			Create.mRenderer	= CreateRenderer(Create);
 
 			const Quat q = ShortestRotation(Point(0.0f, 1.0f, 0.0f), Point(1.0f, 0.0f, 0.0f));
 			CreateDynamicObject(pint, &Create, Point(0.0f, 4.0f-Radius, 0.0f), &q);
@@ -263,19 +327,19 @@ START_TEST(ThinCapsuleOnBoxes, CATEGORY_CONTACT_GENERATION, gDesc_ThinCapsuleOnB
 
 		{
 			PINT_BOX_CREATE Create(2.0f, 2.0f, 2.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(-5.5f, 2.0f, 0.0f));
 		}
 
 		{
 			PINT_BOX_CREATE Create(2.0f, 2.0f, 2.0f);
-			Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+			Create.mRenderer	= CreateRenderer(Create);
 			CreateStaticObject(pint, &Create, Point(5.5f, 2.0f, 0.0f));
 		}
 
 		{
 			PINT_CAPSULE_CREATE Create(Radius, HalfHeight);
-			Create.mRenderer	= CreateCapsuleRenderer(Create.mRadius, Create.mHalfHeight*2.0f);
+			Create.mRenderer	= CreateRenderer(Create);
 
 			const Quat q = ShortestRotation(Point(0.0f, 1.0f, 0.0f), Point(1.0f, 0.0f, 0.0f));
 			CreateDynamicObject(pint, &Create, Point(0.0f, 4.0f-Radius, 0.0f), &q);
@@ -307,7 +371,7 @@ START_TEST(PCM_Stress, CATEGORY_CONTACT_GENERATION, gDesc_PCM_Stress)
 		const float Altitude = 10.0f;
 
 		PINT_BOX_CREATE BoxDesc(100.0f, 0.05f, 100.0f);
-		BoxDesc.mRenderer	= CreateBoxRenderer(BoxDesc.mExtents);
+		BoxDesc.mRenderer	= CreateRenderer(BoxDesc);
 
 		PINT_OBJECT_CREATE ObjectDesc(&BoxDesc);
 		ObjectDesc.mPosition.x	= 0.0f;
@@ -324,7 +388,7 @@ START_TEST(PCM_Stress, CATEGORY_CONTACT_GENERATION, gDesc_PCM_Stress)
 		C.LoadFile(i);
 
 		PINT_CONVEX_CREATE ConvexCreate(C.mNbVerts, C.mVerts);
-		ConvexCreate.mRenderer	= CreateConvexRenderer(ConvexCreate.mNbVerts, ConvexCreate.mVerts);
+		ConvexCreate.mRenderer	= CreateRenderer(ConvexCreate);
 
 //		const float Amplitude = 1.5f;
 		const udword NbX = 12;
@@ -346,6 +410,13 @@ START_TEST(PCM_Stress, CATEGORY_CONTACT_GENERATION, gDesc_PCM_Stress)
 			}
 		}
 
+//		PINT_OBJECT_CREATE ObjectDesc(&BoxDesc);
+//		ObjectDesc.mPosition.x	= 0.0f;
+//		ObjectDesc.mPosition.y	= Altitude;
+//		ObjectDesc.mPosition.z	= 0.0f;
+//		ObjectDesc.mMass		= 0.0f;
+//		CreatePintObject(pint, ObjectDesc);
+
 		return true;
 	}
 
@@ -358,7 +429,28 @@ Ideally the box would slide smoothly until the end, in a straight trajectory. Ty
 
 START_TEST(BoxSlidingOnPlanarMesh, CATEGORY_CONTACT_GENERATION, gDesc_BoxSlidingOnPlanarMesh)
 
+	CheckBoxPtr		mCheckBox_UseDynamicMesh;
+
 	virtual	float	GetRenderData(Point& center)	const	{ return 400.0f;	}
+
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
+	{
+		const sdword Width = 300;
+		IceWindow* UI = CreateTestWindow(Width, 300);
+
+		Widgets& UIElems = GetUIElements();
+
+		const sdword YStep = 20;
+		sdword y = 0;
+		{
+			mCheckBox_UseDynamicMesh = helper.CreateCheckBox(UI, 0, 4, y, 400, 20, "Use dynamic mesh for the cube", &UIElems, false, null, null);
+			y += YStep;
+		}
+
+		y += YStep;
+		AddResetButton(UI, 4, y, Width);
+		return null;
+	}
 
 	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
 	{
@@ -384,6 +476,9 @@ START_TEST(BoxSlidingOnPlanarMesh, CATEGORY_CONTACT_GENERATION, gDesc_BoxSliding
 	virtual bool	Setup(Pint& pint, const PintCaps& caps)
 	{
 		if(!caps.mSupportMeshes || !caps.mSupportRigidBodySimulation)
+			return false;
+		const bool UseMesh = mCheckBox_UseDynamicMesh && mCheckBox_UseDynamicMesh->IsChecked();
+		if(UseMesh && !caps.mSupportDynamicMeshes)
 			return false;
 
 		const float Altitude = 1.0f;
@@ -420,9 +515,18 @@ START_TEST(BoxSlidingOnPlanarMesh, CATEGORY_CONTACT_GENERATION, gDesc_BoxSliding
 		ObjectDesc.mMass		= 0.0f;
 		CreatePintObject(pint, ObjectDesc);
 
-//		const float BoxExtent = 1.0f;
-		PintActorHandle CubeHandle = CreateDynamicBox(pint, 1.0f, 1.0f, 1.0f, Point(0.0f, 40.0f, -41.0f), &ObjectDesc.mRotation, &MatDesc);
-		ASSERT(CubeHandle);
+		const float BoxExtent = 1.0f;
+		const Point BoxPos(0.0f, 40.0f, -41.0f);
+		if(!UseMesh)
+		{
+			const PintActorHandle CubeHandle = CreateDynamicBox(pint, BoxExtent, BoxExtent, BoxExtent, BoxPos, &ObjectDesc.mRotation, &MatDesc);
+			ASSERT(CubeHandle);
+		}
+		else
+		{
+			const PintActorHandle CubeHandle = CreateDynamicMeshBox(pint, BoxExtent, BoxExtent, BoxExtent, BoxPos, &ObjectDesc.mRotation, &MatDesc);
+			ASSERT(CubeHandle);
+		}
 		return true;
 	}
 
@@ -515,19 +619,10 @@ class InternalEdges : public TestBase
 
 	virtual	float			GetRenderData(Point& center)	const	{ return 400.0f;	}
 
-	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
 	{
-		WindowDesc WD;
-		WD.mParent	= null;
-		WD.mX		= 50;
-		WD.mY		= 50;
-		WD.mWidth	= 300;
-		WD.mHeight	= 300;
-		WD.mLabel	= "InternalEdges";
-		WD.mType	= WINDOW_DIALOG;
-		IceWindow* UI = ICE_NEW(IceWindow)(WD);
-		RegisterUIElement(UI);
-		UI->SetVisible(true);
+		const sdword Width = 300;
+		IceWindow* UI = CreateTestWindow(Width, 300);
 
 		Widgets& UIElems = GetUIElements();
 
@@ -665,7 +760,7 @@ class InternalEdges : public TestBase
 			y += YStep;
 
 			y += YStep;
-			AddResetButton(UI, 4, y, 300-16);
+			AddResetButton(UI, 4, y, Width);
 		}
 		return null;
 	}
@@ -784,7 +879,7 @@ Ref: 1036831949
 			if(ShapeType==PINT_SHAPE_BOX)
 			{
 				PINT_BOX_CREATE Create(1.0f, 1.0f, 1.0f);
-				Create.mRenderer	= CreateBoxRenderer(Create.mExtents);
+				Create.mRenderer	= CreateRenderer(Create);
 				Create.mMaterial	= &MatDesc;
 				PintActorHandle ShapeHandle = CreateDynamicObject(pint, &Create, ShapePos, Rotation);
 				ASSERT(ShapeHandle);
@@ -792,7 +887,7 @@ Ref: 1036831949
 			else if(ShapeType==PINT_SHAPE_SPHERE)
 			{
 				PINT_SPHERE_CREATE Create(1.0f);
-				Create.mRenderer	= CreateSphereRenderer(Create.mRadius);
+				Create.mRenderer	= CreateRenderer(Create);
 				Create.mMaterial	= &MatDesc;
 				PintActorHandle ShapeHandle = CreateDynamicObject(pint, &Create, ShapePos, Rotation);
 				ASSERT(ShapeHandle);
@@ -800,7 +895,7 @@ Ref: 1036831949
 			else if(ShapeType==PINT_SHAPE_CAPSULE)
 			{
 				PINT_CAPSULE_CREATE Create(1.0f, 2.0f);
-				Create.mRenderer	= CreateCapsuleRenderer(Create.mRadius, Create.mHalfHeight*2.0f);
+				Create.mRenderer	= CreateRenderer(Create);
 				Create.mMaterial	= &MatDesc;
 				PintActorHandle ShapeHandle = CreateDynamicObject(pint, &Create, ShapePos, Rotation);
 				ASSERT(ShapeHandle);
@@ -810,6 +905,71 @@ Ref: 1036831949
 	}
 
 }InternalEdges;
+
+///////////////////////////////////////////////////////////////////////////////
+
+// A symmetric V-groove (valley) mesh, ridge running along Z. Y = 0 at the centre line and rises to
+// 'depth' at the two X-edges, so a box dropped in wedges against the two inclined walls and rests on TWO contact
+// patches with genuinely DIFFERENT normals - which a flat mesh cannot produce. Vertex positions are set
+// explicitly (a regular grid + the V profile) so the geometry is exact regardless of MakePlane's base size.
+static IndexedSurface* CreateGrooveMesh(udword nb, float halfWidth, float halfDepth, float depth)
+{
+	IndexedSurface* IS = ICE_NEW(TrackedIndexedSurface);
+	IS->MakePlane(nb, nb);
+	IS->Flip();
+	Point* P = IS->GetVerts();
+	const udword nbV = IS->GetNbVerts();
+	for(udword i=0;i<nbV;i++)
+	{
+		const udword ix = i % nb;
+		const udword iz = i / nb;
+		const float fx = (nb>1) ? float(ix)/float(nb-1) : 0.0f;	// 0..1 across the width (X)
+		const float fz = (nb>1) ? float(iz)/float(nb-1) : 0.0f;	// 0..1 along the ridge (Z)
+		P[i].x = (fx*2.0f - 1.0f) * halfWidth;
+		P[i].z = (fz*2.0f - 1.0f) * halfDepth;
+		P[i].y = depth * fabsf(fx*2.0f - 1.0f);					// V-groove: 0 at centre, 'depth' at the X-edges
+	}
+	return IS;
+}
+
+static const char* gDesc_BoxStraddlingRidge = "A box dropped into a V-groove mesh, so it wedges against two inclined facets \
+whose contact normals differ. It should come to rest straddling both walls without sinking through either. This exercises \
+multi-patch / multi-normal contact handling that a flat mesh (e.g. BoxSlidingOnPlanarMesh) cannot.";
+
+START_TEST(BoxStraddlingRidge, CATEGORY_CONTACT_GENERATION, gDesc_BoxStraddlingRidge)
+
+	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
+	{
+		TestBase::GetSceneParams(desc);
+		desc.mCamera[0] = PintCameraPose(Point(4.04f, 7.54f, 8.68f), Point(-0.41f, -0.57f, -0.72f));
+		SetDefEnv(desc, true);
+	}
+
+	virtual bool	CommonSetup()
+	{
+		// Groove 8 units wide (halfWidth 4), 8 deep along Z, walls rising 3 units => ~37 degrees from horizontal.
+		RegisterSurface(CreateGrooveMesh(16, 4.0f, 4.0f, 3.0f), null, null);
+		return TestBase::CommonSetup();
+	}
+
+	virtual bool	Setup(Pint& pint, const PintCaps& caps)
+	{
+		if(!caps.mSupportMeshes || !caps.mSupportRigidBodySimulation)
+			return false;
+
+		const PINT_MATERIAL_CREATE MatDesc(0.5f, 0.5f, 0.0f);
+		if(!CreateMeshesFromRegisteredSurfaces(pint, caps, &MatDesc))
+			return false;
+
+		// 2x2x2 box (half-extent 1), wider than the groove bottom so it wedges on the two walls (rests ~y=1.75).
+		const float BoxExtent = 1.0f;
+		const Point BoxPos(0.0f, 6.0f, 0.0f);
+		const PintActorHandle Cube = CreateDynamicBox(pint, BoxExtent, BoxExtent, BoxExtent, BoxPos, null, &MatDesc);
+		ASSERT(Cube);
+		return true;
+	}
+
+END_TEST(BoxStraddlingRidge)
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -844,14 +1004,14 @@ START_TEST(VeryLargeTriangle, CATEGORY_CONTACT_GENERATION, gDesc_VeryLargeTriang
 
 			const float Radius = 1.0f;
 			PINT_SPHERE_CREATE SphereDesc(Radius);
-			SphereDesc.mRenderer	= CreateSphereRenderer(SphereDesc.mRadius);
+			SphereDesc.mRenderer	= CreateRenderer(SphereDesc);
 			SphereDesc.mMaterial	= &MatDesc;
 
 			PintActorHandle ShapeHandle = CreateDynamicObject(pint, &SphereDesc, Point(0.0f, Radius*2.0f, 0.0f));
 			ASSERT(ShapeHandle);
 
 			PINT_CAPSULE_CREATE CapsuleDesc(Radius, Radius);
-			CapsuleDesc.mRenderer	= CreateCapsuleRenderer(CapsuleDesc.mRadius, CapsuleDesc.mHalfHeight*2.0f);
+			CapsuleDesc.mRenderer	= CreateRenderer(CapsuleDesc);
 			CapsuleDesc.mMaterial	= &MatDesc;
 
 			PintActorHandle ShapeHandle2 = CreateDynamicObject(pint, &CapsuleDesc, Point(4.0f, Radius*2.0f, 0.0f));
@@ -928,7 +1088,7 @@ START_TEST(SphereMeshUnitTest, CATEGORY_CONTACT_GENERATION, gDesc_SphereMeshUnit
 		const float Radius = 0.036977537f;
 
 		PINT_SPHERE_CREATE SphereDesc(Radius);
-		SphereDesc.mRenderer	= CreateSphereRenderer(Radius);
+		SphereDesc.mRenderer	= CreateRenderer(SphereDesc);
 
 		PINT_OBJECT_CREATE ObjectDesc(&SphereDesc);
 		ObjectDesc.mMass		= 1.0f;
@@ -996,7 +1156,7 @@ START_TEST(SphereMeshUnitTest_FC, CATEGORY_CONTACT_GENERATION, gDesc_SphereMeshU
 		const float Radius = 1.0f;
 
 		PINT_SPHERE_CREATE SphereDesc(Radius);
-		SphereDesc.mRenderer	= CreateSphereRenderer(Radius);
+		SphereDesc.mRenderer	= CreateRenderer(SphereDesc);
 
 		PINT_OBJECT_CREATE ObjectDesc(&SphereDesc);
 		ObjectDesc.mMass		= 1.0f;
@@ -1075,7 +1235,7 @@ START_TEST(SphereMeshUnitTest_VC, CATEGORY_CONTACT_GENERATION, gDesc_SphereMeshU
 		const float Radius = 1.0f;
 
 		PINT_SPHERE_CREATE SphereDesc(Radius);
-		SphereDesc.mRenderer	= CreateSphereRenderer(Radius);
+		SphereDesc.mRenderer	= CreateRenderer(SphereDesc);
 
 		PINT_OBJECT_CREATE ObjectDesc(&SphereDesc);
 		ObjectDesc.mMass		= 1.0f;
@@ -1156,7 +1316,7 @@ START_TEST(SphereMeshUnitTest_EC, CATEGORY_CONTACT_GENERATION, gDesc_SphereMeshU
 		const float Radius = 1.0f;
 
 		PINT_SPHERE_CREATE SphereDesc(Radius);
-		SphereDesc.mRenderer	= CreateSphereRenderer(Radius);
+		SphereDesc.mRenderer	= CreateRenderer(SphereDesc);
 
 		PINT_OBJECT_CREATE ObjectDesc(&SphereDesc);
 		ObjectDesc.mMass		= 1.0f;
@@ -1247,10 +1407,10 @@ START_TEST(InternalFaces, CATEGORY_CONTACT_GENERATION, gDesc_InternalFaces)
 		const float Radius = 0.1f;
 
 		PINT_SPHERE_CREATE SphereDesc(Radius);
-		SphereDesc.mRenderer	= CreateSphereRenderer(Radius);
+		SphereDesc.mRenderer	= CreateRenderer(SphereDesc);
 
 		PINT_BOX_CREATE BoxDesc(Point(Radius, Radius, Radius));
-		BoxDesc.mRenderer	= CreateBoxRenderer(BoxDesc.mExtents);
+		BoxDesc.mRenderer	= CreateRenderer(BoxDesc);
 		BoxDesc.mMaterial	= &Material;
 
 		PINT_OBJECT_CREATE ObjectDesc(&BoxDesc);
@@ -1267,5 +1427,222 @@ START_TEST(InternalFaces, CATEGORY_CONTACT_GENERATION, gDesc_InternalFaces)
 	}
 
 END_TEST(InternalFaces)
+
+///////////////////////////////////////////////////////////////////////////////
+
+/*static*/ void DecomposeMeshWithHACD(Pint& pint, udword nb, const Point* pos, const SurfaceInterface& surface, bool dynamic, bool use_render_mesh);
+
+static void ExportBin(const WavefrontMesh* mesh, const char* filename)
+{
+/*
+	BIN format:
+	nb_meshes			4 bytes
+
+	for each mesh
+		collidable		4 bytes
+		renderable		4 bytes
+		nb_verts		4 bytes
+		nb_tris			4 bytes
+		vertices		nb_verts*sizeof(float)*3 bytes
+		indices			nb_tris*sizeof(int)*3 bytes
+*/
+	const udword NbMesh = 1;
+	const udword Collidable = 1;
+	const udword Renderable = 1;
+	const udword NbVerts	= mesh->GetNbVerts();
+	const udword NbFaces	= mesh->GetNbTris();
+
+	FILE* fp = fopen(filename, "wb");
+	fwrite(&NbMesh, sizeof(udword), 1, fp);
+	fwrite(&Collidable, sizeof(udword), 1, fp);
+	fwrite(&Renderable, sizeof(udword), 1, fp);
+	fwrite(&NbVerts, sizeof(udword), 1, fp);
+	fwrite(&NbFaces, sizeof(udword), 1, fp);
+	fwrite(mesh->GetVerts(), NbVerts*sizeof(float)*3, 1, fp);
+	fwrite(mesh->GetIndices(), NbFaces*sizeof(udword)*3, 1, fp);
+	fclose(fp);
+}
+
+static const char* gDesc_NutAndBolt = "Nut & bolt. This is a test for complex mesh-vs-mesh contact generation. Use the mouse to manipulate the object and screw the nut onto the bolt.";
+
+static const float gSceneScale = 0.5f;
+
+START_TEST(NutAndBolt, CATEGORY_CONTACT_GENERATION, gDesc_NutAndBolt)
+
+	WavefrontDatabase	mOBJ;
+	CheckBoxPtr			mCheckBox_HACD;
+	EditBoxPtr			mEditBox_Friction;
+
+	virtual	IceTabControl*	InitUI(PintGUIHelper& helper)	override
+	{
+		const sdword Width = 300;
+		IceWindow* UI = CreateTestWindow(Width, 400);
+
+		Widgets& UIElems = GetUIElements();
+
+		const sdword EditBoxWidth = 60;
+		const sdword LabelWidth = 60;
+		const sdword OffsetX = LabelWidth + 10;
+		const sdword LabelOffsetY = 2;
+		const sdword YStep = 20;
+		sdword y = 10;
+		{
+			mCheckBox_HACD = helper.CreateCheckBox(UI, 0, 4, y, 400, 20, "Use convex decomposition", &UIElems, false, null, null);
+			mCheckBox_HACD->SetEnabled(false);	// Disabled because convex decomp freezes forever on these meshes
+			y += YStep;
+
+			helper.CreateLabel(UI, 4, y+LabelOffsetY, LabelWidth, 20, "Friction:", &UIElems);
+			mEditBox_Friction = helper.CreateEditBox(UI, 1, 4+OffsetX, y, EditBoxWidth, 20, "0.1", &UIElems, EDITBOX_FLOAT_POSITIVE, null, null);
+			y += YStep;
+		}
+
+		y += YStep;
+
+		return CreateTestTabControlAndResetButton(UI, Width, y, 0);
+	}
+
+/*	virtual	float	GetRenderData(Point& center)	const
+	{
+		center = gOffset;
+		return -1.0f;
+	}*/
+
+	virtual	void	GetSceneParams(PINT_WORLD_CREATE& desc)
+	{
+		TestBase::GetSceneParams(desc);
+		desc.mCamera[0] = PintCameraPose(Point(-0.31f, 1.26f, 1.06f), Point(0.26f, -0.46f, -0.85f));
+		SetDefEnv(desc, true);
+	}
+
+	virtual bool	CommonSetup()
+	{
+		WavefrontLoaderParams Params;
+		Params.mScale = 100.0f*gSceneScale;
+		Params.mTransform.RotX(-HALFPI);
+		//Params.mTransform.SetTrans(0.0f, 0.5f, 0.0f);
+		Params.mMergeMeshes = true;
+
+//		bool status = LoadObj("nut_m4_loose.obj", Params, mOBJ);
+//		bool status2 = LoadObj("bolt_m4_loose.obj", Params, mOBJ);
+
+		if(1)
+		{
+			bool status = LoadObj("nut_m4.obj", Params, mOBJ);
+			bool status2 = LoadObj("bolt_m4_loose.obj", Params, mOBJ);
+
+			//bool status = LoadObj("nut_m4_tight.obj", Params, mOBJ);
+			//bool status2 = LoadObj("bolt_m4_tight.obj", Params, mOBJ);
+		}
+
+		if(0)
+		{
+			bool status = LoadObj("nut_m16_tight.obj", Params, mOBJ);
+			bool status2 = LoadObj("bolt_m16_tight.obj", Params, mOBJ);
+		}
+		return TestBase::CommonSetup();
+	}
+
+	virtual	void	CommonRelease()
+	{
+		mOBJ.Release();
+		TestBase::CommonRelease();
+	}
+
+	virtual bool	Setup(Pint& pint, const PintCaps& caps)
+	{
+		if(!caps.mSupportRigidBodySimulation || !caps.mSupportDynamicMeshes)
+			return false;
+
+		const bool UseHACD = mCheckBox_HACD && mCheckBox_HACD->IsChecked();
+		const float Friction = GetFloat(0.1f, mEditBox_Friction);
+		PINT_MATERIAL_CREATE Material(0.0f, Friction, 0.0f);
+
+		const udword NbMeshes = mOBJ.mMeshes.GetNbEntries();
+
+		if(0)
+		{
+			// Export to bin for debugging
+			ASSERT(NbMeshes==2);
+			const WavefrontMesh* Nut = (const WavefrontMesh*)mOBJ.mMeshes[0];
+			ExportBin(Nut, "d:/tmp/nut_m4.bin");
+			const WavefrontMesh* Bolt = (const WavefrontMesh*)mOBJ.mMeshes[1];
+			//ExportBin(Bolt, "d:/tmp/bolt_m4_tight.bin");
+			ExportBin(Bolt, "d:/tmp/bolt_m4_loose.bin");
+			return true;
+		}
+
+		for(udword i=0;i<NbMeshes;i++)
+		{
+			const WavefrontMesh* Part = (const WavefrontMesh*)mOBJ.mMeshes[i];
+
+			if(UseHACD)
+			{
+				const bool IsDynamic = i==0;
+
+				SurfaceInterface SI;
+				SI.mNbVerts	= Part->GetNbVerts();
+				SI.mVerts	= Part->GetVerts();
+				SI.mNbFaces	= Part->GetNbTris();
+				SI.mDFaces	= Part->GetIndices();
+				DecomposeMeshWithHACD(pint, 1, &Part->mPos, SI, IsDynamic, false);
+			}
+			else
+			{
+				PINT_MESH_CREATE MeshCreate;
+				MeshCreate.SetSurfaceData(Part->GetNbVerts(), Part->GetVerts(), Part->GetNbTris(), Part->GetIndices(), null);
+				MeshCreate.mRenderer = CreateMeshRenderer(MeshCreate.GetSurface());
+				MeshCreate.mMaterial = &Material;
+				MeshCreate.mDynamic	= true;
+
+				if(0 && i==0)
+				{
+					const float Radius = 0.002f*gSceneScale;
+					PintShapeRenderer* R = CreateSphereRenderer(Radius);
+
+					//PINT_BOX_CREATE BoxCreate(Point(0.01f, 0.01f, 0.01f));
+					//BoxCreate.mMaterial	= &Material;
+					//BoxCreate.mRenderer	= MeshCreate.mRenderer;
+
+					const udword NbSpheres = Part->GetNbVerts();
+					PINT_SPHERE_CREATE* SphereCreate = ICE_NEW(PINT_SPHERE_CREATE)[NbSpheres];
+					for(udword j=0;j<NbSpheres;j++)
+					{
+						SphereCreate[j].mLocalPos	= Part->GetVerts()[j];
+						SphereCreate[j].mRadius		= Radius;
+						SphereCreate[j].mRenderer	= R;
+						SphereCreate[j].mMaterial	= &Material;
+						if(j!=NbSpheres-1)
+							SphereCreate[j].SetNext(&SphereCreate[j+1]);
+						//else
+						//	SphereCreate[j].SetNext(&BoxCreate);
+					}
+
+					PINT_OBJECT_CREATE ObjectDesc(SphereCreate);
+					ObjectDesc.mMass		= i==0 ? 1.0f : 0.0f;
+					ObjectDesc.mPosition	= Part->mPos;
+					ObjectDesc.mPosition.y += 1.7f*gSceneScale;
+					CreatePintObject(pint, ObjectDesc);
+				}
+				else
+				{
+					PINT_OBJECT_CREATE ObjectDesc(&MeshCreate);
+					ObjectDesc.mMass		= i==0 ? 1.0f : 0.0f;
+					//ObjectDesc.mMass		= 1.0f;
+					ObjectDesc.mPosition	= Part->mPos;
+					// Move the nut above the bolt
+					if(i==0)
+						ObjectDesc.mPosition.y += 1.8f*gSceneScale;
+
+					// Move both objects up, otherwise the bolt starts in the ground
+					ObjectDesc.mPosition.y += 0.2f;
+
+					CreatePintObject(pint, ObjectDesc);
+				}
+			}
+		}
+		return true;
+	}
+
+END_TEST(NutAndBolt)
 
 ///////////////////////////////////////////////////////////////////////////////
