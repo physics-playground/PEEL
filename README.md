@@ -6,54 +6,64 @@
 
 ![PEEL Logo](./Media/peel.png)
 
-PEEL was designed to evaluate, compare and benchmark physics engines.
+[Pierre Terdiman](https://github.com/Pierre-Terdiman) created PEEL to compare physics engines and
+catch performance regressions. You can run the same scene in different engines, watch how they
+behave, and compare the time and memory each one uses.
 
-This is a branch of [PEEL v2.0 PhysX Edition](https://github.com/Pierre-Terdiman/PEEL_PhysX_Edition) that was originally
-focused on evaluating performance of NVIDIA PhysX. The original [PEEL v1.X](https://github.com/Pierre-Terdiman/PEEL) is
-a separate repository that included support for more physics engines.
+This fork builds on the work Pierre began with [the original PEEL](https://github.com/Pierre-Terdiman/PEEL)
+and continues today in [PEEL 2.0 (PhysX Edition)](https://github.com/Pierre-Terdiman/PEEL_PhysX_Edition).
+Thank you, Pierre, for creating PEEL, building such a rich collection of test scenes, and continuing
+to share your work.
 
-The modifications by [Joel Van Eenwyk](https://github.com/joelvaneenwyk) in this repository are focused on making it
-easier to compile and run. Summary of changes:
+## Why this fork exists
 
-1. [PhysX 4](https://github.com/NVIDIAGameWorks/PhysX) and [JoltPhysics](https://github.com/jrouwe/JoltPhysics) are both
-   submodules that are compiled in as part of the main solution.
-2. Added CMake settings for PEEL application and plugins.
-3. Added configuration settings for [CLion](https://www.jetbrains.com/clion/) (`.idea`)
-   and [VSCode](https://code.visualstudio.com/) (`.vscode`).
-4. Added [CMake build GitHub action](https://github.com/physics-playground/PEEL/actions/workflows/build.yml).
-5. Added [Sonar Cloud GitHub action](https://github.com/physics-playground/PEEL/actions/workflows/sonar-cloud.yml) to
-   prevent regressions. See [Sonar Cloud - PEEL](https://sonarcloud.io/summary/overall?id=physics-playground_PEEL) for
-   latest status.
-6. Moved `PEEL` and `PEEL_Externals` sub-folders into root for less nesting.
-7. Removed duplicate binaries (e.g., `glew32.dll`) and any binaries that we now build from source (e.g., those generated
-   by PhysX). Note however that some of these binaries were custom-built so the version in this repository after
-   building from source is expected to be different.
+**This branch focuses on improving the user experience.** We want to make it easier to build PEEL,
+run your first simulation, and try another scene. [Joel Van Eenwyk](https://github.com/joelvaneenwyk)
+maintains this fork and brings in updates from Pierre’s project.
 
-Windows is the only actively supported and tested platform. Development is primarily done with Visual Studio 2022 though
-other versions of Visual Studio are supported through CMake.
+- A single CMake project builds PEEL and the PhysX 4 plugin together.
+- Git submodules pin the engine sources so everyone builds against the same versions.
+- [GitHub Actions](./.github/workflows/build.yml) checks both Debug and Release builds on Windows.
 
-For information about how to use the tool itself see [PEEL User Manual](./Docs/PEEL%20User%20Manual.md). Some
-information is outdated, but it is still a useful reference.
+## Build and run on Windows
 
-## Setup
+Use Git, Visual Studio 2022 with the **Desktop development with C++** workload, and CMake 3.28–3.31.
+These PowerShell commands follow the Windows x64 build we test in CI.
 
-### Requirements
+```powershell
+git clone --recurse-submodules https://github.com/physics-playground/PEEL.git
+Set-Location PEEL
+cmake -S . -B Build/x64_vs2022 -G "Visual Studio 17 2022" -A x64
+cmake --build Build/x64_vs2022 --config Release
+```
 
-- Visual Studio 2022
-- CMake v3.22+
+If you already have a checkout, run `git submodule update --init --recursive` from the repository
+root and start with the first `cmake` command. CMake generates `Build/x64_vs2022/PEEL.sln` for
+Visual Studio.
 
-### Steps
+The default build includes **PhysX 4**. Git also checks out Jolt as a submodule, but the current
+CMake configuration skips the Jolt plugin.
 
-1. Clone [PEEL](https://github.com/physics-playground/peel) and include submodules.
-2. Run `build.bat` in root to generate project files and build for VS2022.
+### Run your first scene
 
-Generated solution is available under `Build/x64_vs2022/PEEL.sln`
+From the repository root, switch to the output directory so PEEL can find its plugins and media.
+Launch it with the PhysX 4 plugin selected.
 
-### Debugging
+```powershell
+Set-Location .\Build\x64_vs2022\Release
+.\PEEL.exe -p PINT_PhysX4.dll
+```
 
-Command line arguments for doing a quick test with PhysX4 plugin:
+Use **Up** and **Down** to browse tests, **Left** and **Right** to jump between categories, and
+**Enter** to run the highlighted scene. Press **Enter** again to return to the menu or **H** for help.
+Pierre’s [PEEL User Manual](./Docs/PEEL%20User%20Manual.md) covers more controls and features.
+Some details reflect earlier versions.
 
-`-p "PINT_PhysX4.dll" -s "Media/#Scripts/Highlights.Script.txt`
+To run the highlights script instead, use the same Release directory.
+
+```powershell
+.\PEEL.exe -p PINT_PhysX4.dll -s Highlights.Script.txt
+```
 
 ## Screenshots
 
